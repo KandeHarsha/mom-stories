@@ -7,9 +7,10 @@ import { expo } from "@better-auth/expo";
 import { emailOTP, admin } from "better-auth/plugins";
 import { sendPasswordResetOTP, sendVerificationOTP, sendDeleteAccountEmail } from "@/services/email-service";
 import { purgeUserData } from "@/services/account-deletion-service";
+import { DATABASE_NAME } from "@/lib/mongodb";
 
 const client = new MongoClient(process.env.MONGODB_CLUSTER_URL as string);
-const db = client.db(process.env.ENV === "production" ? "mom-stories-prod" : undefined);
+const db = client.db(DATABASE_NAME);
 
 
 export const auth = betterAuth({

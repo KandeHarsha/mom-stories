@@ -1,6 +1,7 @@
 // src/services/customer-support-service.ts
-import { db } from '@/lib/firebase';
-import { collection, addDoc, serverTimestamp, query, getDocs, orderBy, Timestamp, where, doc, updateDoc } from 'firebase/firestore';
+import { connectToDatabase } from '@/lib/mongodb';
+import { toSerializedTimestamp, type SerializedTimestamp } from '@/lib/timestamp';
+import { CustomerSupportTicketModel } from '@/models/customer-support-ticket';
 
 export interface CustomerSupportTicket {
     id: string;
@@ -9,13 +10,8 @@ export interface CustomerSupportTicket {
     email?: string;
     query: string;
     status: string;
-    createdAt: any;
-    updatedAt: any;
-}
-
-export interface CustomerSupportTicketData extends Omit<CustomerSupportTicket, 'id'> {
-    createdAt: Timestamp;
-    updatedAt: Timestamp;
+    createdAt: SerializedTimestamp;
+    updatedAt: SerializedTimestamp;
 }
 
 export async function createCustomerSupportTicket(
@@ -28,12 +24,9 @@ export async function createCustomerSupportTicket(
     }
 ) {
     try {
-        const docRef = await addDoc(collection(db, 'customerSupport'), {
-            ...ticketData,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-        });
-        return docRef.id;
+        await connectToDatabase();
+        const created = await CustomerSupportTicketModel.create(ticketData);
+        return created._id;
     } catch (e) {
         console.error("Error adding customer support ticket: ", e);
         throw new Error('Could not save customer support ticket.');
@@ -42,17 +35,14 @@ export async function createCustomerSupportTicket(
 
 export async function getCustomerSupportTickets(userId: string): Promise<CustomerSupportTicket[]> {
     try {
-        const q = query(
-            collection(db, "customerSupport"),
-            where("userId", "==", userId),
-            orderBy("createdAt", "desc")
-        );
-        
-        const querySnapshot = await getDocs(q);
-        return querySnapshot.docs.map(doc => ({
-            id: doc.id,
-            ...doc.data()
-        } as CustomerSupportTicket));
+        await connectToDatabase();
+        const docs = await CustomerSupportTicketModel.find({ userId }).sort({ createdAt: -1 }).lean();
+        return docs.map(({ _id, createdAt, updatedAt, ...data }) => ({
+            id: _id,
+            ...data,
+            createdAt: toSerializedTimestamp(createdAt),
+            updatedAt: toSerializedTimestamp(updatedAt),
+        }));
     } catch (e) {
         console.error("Error getting customer support tickets: ", e);
         throw new Error('Could not retrieve customer support tickets.');
@@ -64,11 +54,12 @@ export async function updateCustomerSupportTicketStatus(
     status: string
 ): Promise<void> {
     try {
-        const docRef = doc(db, 'customerSupport', ticketId);
-        await updateDoc(docRef, {
-            status,
-            updatedAt: serverTimestamp(),
-        });
+        await connectToDatabase();
+        const result = await CustomerSupportTicketModel.updateOne({ _id: ticketId }, { $set: { status } });
+
+        if (result.matchedCount === 0) {
+            throw new Error('Customer support ticket not found.');
+        }
     } catch (e) {
         console.error("Error updating customer support ticket status: ", e);
         throw new Error('Could not update customer support ticket status.');

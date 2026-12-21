@@ -39,7 +39,7 @@ import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import Image from 'next/image';
 import { useUser } from '@/context/user-context';
-import { type ChildProfile, getChildProfile } from '@/services/child-service';
+import type { ChildProfile } from '@/services/child-service';
 import { Calendar } from "@/components/ui/calendar"
 import {
   Popover,
@@ -131,8 +131,10 @@ export default function HealthTrackerView() {
     startChildProfileLoading(async () => {
       if (user.childId) {
         try {
-          const profile = await getChildProfile(user.childId);
-          setChildProfile(profile);
+          const response = await fetch(`/api/children/${user.childId}`, { headers: getAuthHeaders(false) });
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.error || 'Could not fetch child profile.');
+          setChildProfile(result.profile);
           setIsChildFormOpen(false);
         } catch (error) {
           toast({ variant: 'destructive', title: 'Error fetching child profile', description: (error as Error).message });

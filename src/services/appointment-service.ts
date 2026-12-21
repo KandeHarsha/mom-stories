@@ -1,6 +1,6 @@
 // src/services/appointment-service.ts
-import { db } from '@/lib/firebase';
-import { collection, addDoc, serverTimestamp, query, getDocs, orderBy, Timestamp, doc, updateDoc, where, getDoc } from 'firebase/firestore';
+import { connectToDatabase } from '@/lib/mongodb';
+import { AppointmentModel, type AppointmentDocument } from '@/models/appointment';
 
 export type AppointmentType = 'doctor' | 'lab' | 'physiotherapy' | 'dietitian' | 'mental_wellness';
 
@@ -12,6 +12,7 @@ export interface Appointment {
     fastingRequired?: boolean;
     doctor?: string;
     notes?: string;
+    tests?: string[];
     medications?: string[];
     followUp?: string; // ISO date string for follow-up appointment
     documents?: string[]; // Array of document URLs
@@ -22,68 +23,50 @@ export interface Appointment {
     parentAppointmentId?: string; // Reference to parent appointment if this is a follow-up
     isCancelled?: boolean;
     isRescheduled?: boolean;
-    createdAt: any; // Can be Timestamp on read, FieldValue on write
-    updatedAt?: any;
+    createdAt: Date;
+    updatedAt?: Date;
 }
 
-export interface AppointmentData extends Omit<Appointment, 'id' | 'createdAt'> {
-    createdAt: Timestamp;
+function toAppointment({ _id, ...data }: AppointmentDocument): Appointment {
+    return { id: _id, ...data };
 }
 
 export async function addAppointment(appointment: Omit<Appointment, 'id' | 'createdAt' | 'updatedAt' | 'notes' | 'medications' | 'followUp' | 'documents' | 'exercises' | 'painScore' | 'dietPlan'>) {
     try {
-        const docRef = await addDoc(collection(db, 'appointments'), {
-            ...appointment,
-            createdAt: serverTimestamp(),
-        });
-        return docRef.id;
+        await connectToDatabase();
+        const created = await AppointmentModel.create(appointment);
+        return created._id;
     } catch (e) {
         console.error("Error adding appointment: ", e);
         throw new Error('Could not save appointment.');
     }
 }
 
-export async function updateAppointment(appointmentId: string, userId: string, data: Partial<Pick<Appointment, 'notes' | 'medications' | 'followUp' | 'documents' | 'exercises' | 'painScore' | 'dietPlan' | 'isCancelled' | 'isRescheduled'>>): Promise<void> {
+export async function updateAppointment(appointmentId: string, userId: string, data: Partial<Pick<Appointment, 'date' | 'fastingRequired' | 'tests' | 'notes' | 'medications' | 'followUp' | 'documents' | 'exercises' | 'painScore' | 'dietPlan' | 'isCancelled' | 'isRescheduled'>>): Promise<void> {
     try {
-        const docRef = doc(db, 'appointments', appointmentId);
-        const docSnap = await getDoc(docRef);
+        await connectToDatabase();
+        const result = await AppointmentModel.updateOne({ _id: appointmentId, userId }, { $set: data });
 
-        if (!docSnap.exists()) {
-            throw new Error("Appointment not found.");
+        if (result.matchedCount === 0) {
+            throw new Error("Unauthorized or appointment not found.");
         }
-
-        if (docSnap.data().userId !== userId) {
-            throw new Error("Unauthorized.");
-        }
-
-        await updateDoc(docRef, {
-            ...data,
-            updatedAt: serverTimestamp(),
-        });
     } catch (e) {
         console.error("Error updating appointment: ", e);
         throw new Error('Could not update appointment.');
     }
 }
 
+export async function getAppointmentById(appointmentId: string, userId: string): Promise<Appointment | null> {
+    await connectToDatabase();
+    const doc = await AppointmentModel.findOne({ _id: appointmentId, userId }).lean();
+    return doc ? toAppointment(doc) : null;
+}
+
 export async function getAppointments(userId: string): Promise<Appointment[]> {
     try {
-        const q = query(
-            collection(db, "appointments"), 
-            where("userId", "==", userId),
-            orderBy("date", "desc")
-        );
-        const querySnapshot = await getDocs(q);
-        const appointments: Appointment[] = [];
-        querySnapshot.forEach((doc) => {
-            const data = doc.data() as AppointmentData;
-            appointments.push({
-                ...data,
-                id: doc.id,
-                createdAt: data.createdAt?.toDate?.() || null,
-            });
-        });
-        return appointments;
+        await connectToDatabase();
+        const docs = await AppointmentModel.find({ userId }).sort({ date: -1 }).lean();
+        return docs.map(toAppointment);
     } catch (e) {
         console.error("Error getting appointments: ", e);
         throw new Error('Could not fetch appointments.');

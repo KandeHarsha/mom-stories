@@ -37,9 +37,7 @@ export async function GET(request: Request) {
             ? Math.min(daysParam, MAX_DAYS)
             : DEFAULT_DAYS;
 
-        // Fetch independently: the history query needs a composite Firestore
-        // index that may not exist yet on a fresh collection, but the step
-        // goal is a plain doc read and should never be blocked by that.
+        // Fetch independently, so a failure in one does not block the other.
         const [historyResult, stepGoalResult] = await Promise.allSettled([
             getFitnessHistory(userId, days),
             getStepGoal(userId),

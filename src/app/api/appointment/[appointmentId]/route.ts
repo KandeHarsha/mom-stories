@@ -1,10 +1,8 @@
 // src/app/api/appointment/[appointmentId]/route.ts
 import { NextResponse } from 'next/server';
-import { updateAppointment, addAppointment, type AppointmentType } from '@/services/appointment-service';
+import { updateAppointment, addAppointment, getAppointmentById, type AppointmentType } from '@/services/appointment-service';
 import { uploadFileAndGetURL } from '@/services/journal-service';
 import { auth } from '@/lib/auth';
-import { db } from '@/lib/firebase';
-import { doc, getDoc } from 'firebase/firestore';
 
 // Update an appointment with notes, medications, documents, and other fields
 export async function PUT(request: Request, { params }: { params: { appointmentId: string } }) {
@@ -171,12 +169,9 @@ export async function PUT(request: Request, { params }: { params: { appointmentI
         if (followUp) {
             try {
                 // Fetch the original appointment to get doctor, type, and fastingRequired
-                const appointmentRef = doc(db, 'appointments', appointmentId);
-                const appointmentSnap = await getDoc(appointmentRef);
+                const appointmentData = await getAppointmentById(appointmentId, userId);
                 
-                if (appointmentSnap.exists()) {
-                    const appointmentData = appointmentSnap.data();
-                    
+                if (appointmentData) {
                     const followUpData: {
                         userId: string;
                         date: string;
@@ -197,7 +192,7 @@ export async function PUT(request: Request, { params }: { params: { appointmentI
                         followUpData.doctor = appointmentData.doctor;
                     }
                     if (appointmentData.type) {
-                        followUpData.type = appointmentData.type as AppointmentType;
+                        followUpData.type = appointmentData.type;
                     }
                     if (appointmentData.fastingRequired !== undefined) {
                         followUpData.fastingRequired = appointmentData.fastingRequired;

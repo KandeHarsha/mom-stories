@@ -12,7 +12,7 @@ import { updateUserProfileAction } from '@/app/actions';
 import { Loader2, Settings, Mail } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useUser } from '@/context/user-context';
-import { updateProfileApi } from '@/services/user-service';
+import { updateProfileApi } from '@/lib/profile-api';
 
 
 const motherhoodStages = [

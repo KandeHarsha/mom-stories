@@ -1,6 +1,6 @@
 // src/services/medication-service.ts
-import { db } from '@/lib/firebase';
-import { collection, addDoc, serverTimestamp, query, getDocs, orderBy, Timestamp, deleteDoc, doc, updateDoc, where, getDoc } from 'firebase/firestore';
+import { connectToDatabase } from '@/lib/mongodb';
+import { MedicationModel, type MedicationDocument } from '@/models/medication';
 
 export type MedicationType = 'tablet' | 'tonic' | 'powder' | 'drops';
 export type MedicationFrequency = 'daily' | 'weekly';
@@ -18,15 +18,26 @@ export interface Medication {
     dosage?: string;
     type?: MedicationType;
     reminderTime?: ReminderTime;
-    weekday?: number;         // 0 (Sun) – 6 (Sat), applicable when frequency = 'weekly'
+    weekday?: number;         // 1 (Sun) – 7 (Sat), applicable when frequency = 'weekly'
     notificationId?: string;  // opaque ID for push notification scheduling
     createdAt?: string;
     updatedAt?: string;
 }
 
-export interface MedicationData extends Omit<Medication, 'id' | 'createdAt' | 'updatedAt'> {
-    createdAt?: Timestamp;
-    updatedAt?: Timestamp;
+function toMedication(doc: MedicationDocument): Medication {
+    return {
+        id: doc._id,
+        userId: doc.userId,
+        title: doc.title,
+        frequency: doc.frequency,
+        dosage: doc.dosage,
+        type: doc.type,
+        reminderTime: doc.reminderTime,
+        weekday: doc.weekday,
+        notificationId: doc.notificationId,
+        createdAt: doc.createdAt?.toISOString(),
+        updatedAt: doc.updatedAt?.toISOString(),
+    };
 }
 
 export const VALID_MEDICATION_TYPES: MedicationType[] = ['tablet', 'tonic', 'powder', 'drops'];
@@ -42,11 +53,9 @@ export function isValidFrequency(frequency: string): frequency is MedicationFreq
 
 export async function addMedication(medication: Omit<Medication, 'id' | 'createdAt' | 'updatedAt'>): Promise<string> {
     try {
-        const docRef = await addDoc(collection(db, 'medications'), {
-            ...medication,
-            createdAt: serverTimestamp(),
-        });
-        return docRef.id;
+        await connectToDatabase();
+        const created = await MedicationModel.create(medication);
+        return created._id;
     } catch (e) {
         console.error("Error adding medication: ", e);
         throw new Error('Could not save medication.');
@@ -55,28 +64,9 @@ export async function addMedication(medication: Omit<Medication, 'id' | 'created
 
 export async function getMedications(userId: string): Promise<Medication[]> {
     try {
-        const q = query(
-            collection(db, "medications"),
-            where("userId", "==", userId),
-            orderBy("createdAt", "desc")
-        );
-        const querySnapshot = await getDocs(q);
-        return querySnapshot.docs.map(doc => {
-            const data = doc.data() as MedicationData;
-            return {
-                id: doc.id,
-                userId: data.userId,
-                title: data.title,
-                frequency: data.frequency,
-                dosage: data.dosage,
-                type: data.type,
-                reminderTime: data.reminderTime,
-                weekday: data.weekday,
-                notificationId: data.notificationId,
-                createdAt: (data.createdAt as Timestamp)?.toDate().toISOString(),
-                updatedAt: (data.updatedAt as Timestamp)?.toDate()?.toISOString(),
-            };
-        });
+        await connectToDatabase();
+        const docs = await MedicationModel.find({ userId }).sort({ createdAt: -1 }).lean();
+        return docs.map(toMedication);
     } catch (e) {
         console.error("Error getting medications: ", e);
         throw new Error('Could not retrieve medications.');
@@ -85,32 +75,18 @@ export async function getMedications(userId: string): Promise<Medication[]> {
 
 export async function getMedicationById(medicationId: string, userId: string): Promise<Medication | null> {
     try {
-        const docRef = doc(db, 'medications', medicationId);
-        const docSnap = await getDoc(docRef);
+        await connectToDatabase();
+        const doc = await MedicationModel.findById(medicationId).lean();
 
-        if (!docSnap.exists()) {
+        if (!doc) {
             return null;
         }
 
-        const data = docSnap.data() as MedicationData;
-
-        if (data.userId !== userId) {
+        if (doc.userId !== userId) {
             throw new Error("Unauthorized access to medication.");
         }
 
-        return {
-            id: docSnap.id,
-            userId: data.userId,
-            title: data.title,
-            frequency: data.frequency,
-            dosage: data.dosage,
-            type: data.type,
-            reminderTime: data.reminderTime,
-            weekday: data.weekday,
-            notificationId: data.notificationId,
-            createdAt: (data.createdAt as Timestamp)?.toDate().toISOString(),
-            updatedAt: (data.updatedAt as Timestamp)?.toDate()?.toISOString(),
-        };
+        return toMedication(doc);
     } catch (e) {
         console.error("Error getting medication: ", e);
         throw e;
@@ -123,17 +99,12 @@ export async function updateMedication(
     data: Partial<Pick<Medication, 'title' | 'frequency' | 'dosage' | 'type' | 'reminderTime' | 'weekday' | 'notificationId'>>
 ): Promise<void> {
     try {
-        const docRef = doc(db, 'medications', medicationId);
-        const docSnap = await getDoc(docRef);
+        await connectToDatabase();
+        const result = await MedicationModel.updateOne({ _id: medicationId, userId }, { $set: data });
 
-        if (!docSnap.exists() || docSnap.data().userId !== userId) {
+        if (result.matchedCount === 0) {
             throw new Error("Unauthorized or medication not found.");
         }
-
-        await updateDoc(docRef, {
-            ...data,
-            updatedAt: serverTimestamp(),
-        });
     } catch (e) {
         console.error("Error updating medication: ", e);
         throw e;
@@ -142,14 +113,12 @@ export async function updateMedication(
 
 export async function deleteMedication(medicationId: string, userId: string): Promise<void> {
     try {
-        const docRef = doc(db, 'medications', medicationId);
-        const docSnap = await getDoc(docRef);
+        await connectToDatabase();
+        const result = await MedicationModel.deleteOne({ _id: medicationId, userId });
 
-        if (!docSnap.exists() || docSnap.data().userId !== userId) {
+        if (result.deletedCount === 0) {
             throw new Error("Unauthorized or medication not found.");
         }
-
-        await deleteDoc(docRef);
     } catch (e) {
         console.error("Error deleting medication: ", e);
         throw new Error('Could not delete medication.');
