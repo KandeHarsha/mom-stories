@@ -1,53 +1,41 @@
 // src/services/account-deletion-service.ts
-import { db, storage } from '@/lib/firebase';
-import {
-    collection,
-    doc,
-    deleteDoc,
-    getDocs,
-    query,
-    where,
-    writeBatch,
-    type DocumentReference,
-} from 'firebase/firestore';
+import type { Model } from 'mongoose';
+import { storage } from '@/lib/firebase';
+import { connectToDatabase } from '@/lib/mongodb';
+import { AIMessageModel } from '@/models/ai-message';
+import { AISessionModel } from '@/models/ai-session';
+import { AppointmentModel } from '@/models/appointment';
+import { ChildModel } from '@/models/child';
+import { CustomerSupportTicketModel } from '@/models/customer-support-ticket';
+import { FitnessDataModel } from '@/models/fitness-data';
+import { JournalEntryModel } from '@/models/journal-entry';
+import { MedicationModel } from '@/models/medication';
+import { NotificationRegistrationModel } from '@/models/notification-registration';
+import { PregnancyModel } from '@/models/pregnancy';
+import { PushTokenModel } from '@/models/push-token';
+import { UserProfileModel } from '@/models/user-profile';
+import { UserVaccinationStatusModel } from '@/models/user-vaccination-status';
 import { deleteObject, listAll, ref } from 'firebase/storage';
 
-// Firestore enforces a 500-write cap per batch.
-const BATCH_LIMIT = 500;
-
-// Collections where documents are keyed to the user via a field (queried, not doc-id lookup).
-const USER_KEYED_COLLECTIONS: { name: string; field: string }[] = [
-    { name: 'children', field: 'parentId' },
-    { name: 'journalEntries', field: 'userId' },
-    { name: 'memories', field: 'userId' },
-    { name: 'medications', field: 'userId' },
-    { name: 'userVaccinationStatus', field: 'userId' },
-    { name: 'appointments', field: 'userId' },
-    { name: 'pregnancies', field: 'userId' },
-    { name: 'pushTokens', field: 'userId' },
-    { name: 'aiSessions', field: 'userId' },
-    { name: 'aiMessages', field: 'userId' },
-    { name: 'notification_registrations', field: 'userId' },
-    { name: 'customerSupport', field: 'userId' },
-    { name: 'fitnessData', field: 'userId' },
+// Every collection that holds user data, with the field that stores the owner's user ID.
+const USER_KEYED_MODELS: { model: Model<any>; field: string }[] = [
+    { model: ChildModel, field: 'parentId' },
+    { model: JournalEntryModel, field: 'userId' },
+    { model: MedicationModel, field: 'userId' },
+    { model: UserVaccinationStatusModel, field: 'userId' },
+    { model: AppointmentModel, field: 'userId' },
+    { model: PregnancyModel, field: 'userId' },
+    { model: PushTokenModel, field: 'userId' },
+    { model: AISessionModel, field: 'userId' },
+    { model: AIMessageModel, field: 'userId' },
+    { model: NotificationRegistrationModel, field: 'userId' },
+    { model: CustomerSupportTicketModel, field: 'userId' },
+    { model: FitnessDataModel, field: 'userId' },
+    { model: UserProfileModel, field: '_id' },
 ];
 
 // Firebase Storage folders that hold per-user uploads.
 const USER_STORAGE_FOLDERS = ['journal-images', 'journal-voice-notes'];
-
-async function deleteInBatches(docRefs: DocumentReference[]): Promise<void> {
-    for (let i = 0; i < docRefs.length; i += BATCH_LIMIT) {
-        const batch = writeBatch(db);
-        docRefs.slice(i, i + BATCH_LIMIT).forEach((docRef) => batch.delete(docRef));
-        await batch.commit();
-    }
-}
-
-async function deleteCollectionByField(collectionName: string, field: string, userId: string): Promise<void> {
-    const q = query(collection(db, collectionName), where(field, '==', userId));
-    const snapshot = await getDocs(q);
-    await deleteInBatches(snapshot.docs.map((docSnap) => docSnap.ref));
-}
 
 async function deleteStorageFolder(path: string): Promise<void> {
     const folderRef = ref(storage, path);
@@ -56,24 +44,19 @@ async function deleteStorageFolder(path: string): Promise<void> {
 }
 
 /**
- * Purges all Firestore data and Storage files owned by a user ahead of account deletion.
+ * Purges all database records and Storage files owned by a user ahead of account deletion.
  * Each collection/folder is purged independently — a failure in one does not block the
  * others, since leaving some orphaned data is preferable to leaving the account stuck
  * and undeletable.
  */
 export async function purgeUserData(userId: string): Promise<void> {
-    for (const { name, field } of USER_KEYED_COLLECTIONS) {
+    for (const { model, field } of USER_KEYED_MODELS) {
         try {
-            await deleteCollectionByField(name, field, userId);
+            await connectToDatabase();
+            await model.deleteMany({ [field]: userId });
         } catch (e) {
-            console.error(`Error purging '${name}' for user ${userId}:`, e);
+            console.error(`Error purging '${model.collection.name}' for user ${userId}:`, e);
         }
-    }
-
-    try {
-        await deleteDoc(doc(db, 'userProfiles', userId));
-    } catch (e) {
-        console.error(`Error purging userProfiles doc for user ${userId}:`, e);
     }
 
     for (const folder of USER_STORAGE_FOLDERS) {

@@ -1,7 +1,8 @@
 // src/services/push-token-service.ts
-import { db } from '@/lib/firebase';
-import { collection, getDocs, query, where } from 'firebase/firestore';
-import { MongoClient, ObjectId } from 'mongodb';
+import mongoose from 'mongoose';
+import { connectToDatabase } from '@/lib/mongodb';
+import { PushTokenModel } from '@/models/push-token';
+import { UserModel } from '@/models/user';
 
 export interface PushTokenWithPhase {
   userId: string;
@@ -17,105 +18,59 @@ interface PushTokenData {
 }
 
 /**
- * Fetches all push tokens from Firestore
+ * Fetches all push tokens
  */
 export async function getAllPushTokens(): Promise<PushTokenData[]> {
-  const pushTokensCol = collection(db, 'pushTokens');
-  const pushTokensSnapshot = await getDocs(pushTokensCol);
-  
-  const pushTokensData: PushTokenData[] = [];
-  pushTokensSnapshot.forEach((doc) => {
-    const data = doc.data();
-    pushTokensData.push({
-      userId: data.userId,
-      expoPushToken: data.expoPushToken,
-    });
-  });
-  
-  return pushTokensData;
+  await connectToDatabase();
+  const tokens = await PushTokenModel.find().lean();
+  return tokens.map(({ userId, expoPushToken }) => ({ userId, expoPushToken }));
 }
 
 /**
- * Fetches push tokens for specific user IDs from Firestore
+ * Fetches push tokens for specific user IDs
  */
 export async function getPushTokensByUserIds(userIds: string[]): Promise<PushTokenData[]> {
   if (userIds.length === 0) {
     return [];
   }
 
-  const pushTokensCol = collection(db, 'pushTokens');
-  const pushTokensSnapshot = await getDocs(pushTokensCol);
-  
-  const pushTokensData: PushTokenData[] = [];
-  pushTokensSnapshot.forEach((doc) => {
-    const data = doc.data();
-    if (userIds.includes(data.userId)) {
-      pushTokensData.push({
-        userId: data.userId,
-        expoPushToken: data.expoPushToken,
-      });
-    }
-  });
-  
-  return pushTokensData;
+  await connectToDatabase();
+  const tokens = await PushTokenModel.find({ userId: mongoose.trusted({ $in: userIds }) }).lean();
+  return tokens.map(({ userId, expoPushToken }) => ({ userId, expoPushToken }));
 }
 
 /**
- * Fetches user data from MongoDB for given user IDs
+ * Fetches user data for given user IDs
  */
 export async function getUsersByIds(userIds: string[]): Promise<Map<string, { phase?: string; name?: string; email?: string }>> {
   if (userIds.length === 0) {
     return new Map();
   }
 
-  const mongoClient = new MongoClient(process.env.MONGODB_CLUSTER_URL as string);
-  
-  try {
-    await mongoClient.connect();
-    const mongoDb = mongoClient.db(process.env.ENV === 'production' ? 'mom-stories-prod' : undefined);
-    
-    // Convert string IDs to ObjectIds for MongoDB query
-    const objectIds = userIds.map((id) => new ObjectId(id));
-    
-    const users = await mongoDb
-      .collection('user')
-      .find({ _id: { $in: objectIds } })
-      .toArray();
-    
-    return new Map(
-      users.map((user) => [user._id.toString(), { phase: user.phase, name: user.name, email: user.email }])
-    );
-  } finally {
-    await mongoClient.close();
-  }
+  await connectToDatabase();
+  const users = await UserModel.find({ _id: mongoose.trusted({ $in: userIds }) })
+    .select('phase name email')
+    .lean();
+
+  return new Map(
+    users.map((user) => [user._id.toString(), { phase: user.phase, name: user.name, email: user.email }])
+  );
 }
 
 /**
- * Fetches user IDs from MongoDB filtered by phase
+ * Fetches user IDs filtered by phase
  */
 export async function getUserIdsByPhase(phase: string): Promise<{ id: string; name?: string; email?: string }[]> {
-  const mongoClient = new MongoClient(process.env.MONGODB_CLUSTER_URL as string);
-  
-  try {
-    await mongoClient.connect();
-    const mongoDb = mongoClient.db(process.env.ENV === 'production' ? 'mom-stories-prod' : undefined);
-    
-    const users = await mongoDb
-      .collection('user')
-      .find({ phase })
-      .toArray();
-    
-    return users.map((user) => ({ id: user._id.toString(), name: user.name, email: user.email }));
-  } finally {
-    await mongoClient.close();
-  }
+  await connectToDatabase();
+  const users = await UserModel.find({ phase }).select('name email').lean();
+  return users.map((user) => ({ id: user._id.toString(), name: user.name, email: user.email }));
 }
 
 /**
  * Fetches push tokens with user phase data, optionally filtered by phase
  */
 export async function getPushTokensWithUserData(phaseFilter?: string | null): Promise<PushTokenWithPhase[]> {
-  // If phase filter is provided, first get userIds from MongoDB, then get their tokens
+  // If phase filter is provided, first get the matching users, then get their tokens
   if (phaseFilter) {
     const usersWithPhase = await getUserIdsByPhase(phaseFilter);
     

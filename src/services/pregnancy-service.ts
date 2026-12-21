@@ -1,16 +1,5 @@
-import { db } from '@/lib/firebase';
-import {
-    doc,
-    getDoc,
-    addDoc,
-    updateDoc,
-    collection,
-    query,
-    where,
-    getDocs,
-    serverTimestamp,
-    Timestamp,
-} from 'firebase/firestore';
+import { connectToDatabase } from '@/lib/mongodb';
+import { PregnancyModel, type PregnancyDocument } from '@/models/pregnancy';
 
 export type PregnancyStatus = 'active' | 'completed' | 'miscarried';
 export type CalculationMethod = 'lmp' | 'dueDate';
@@ -46,22 +35,31 @@ interface UpdatePregnancyInput {
     status?: PregnancyStatus;
 }
 
+function toPregnancyRecord(doc: PregnancyDocument): PregnancyRecord {
+    return {
+        id: doc._id,
+        userId: doc.userId,
+        calculationMethod: doc.calculationMethod,
+        dueDate: doc.dueDate.toISOString(),
+        lmpDate: doc.lmpDate?.toISOString(),
+        cycleLengthDays: doc.cycleLengthDays ?? undefined,
+        babyNickname: doc.babyNickname ?? undefined,
+        pregnancyType: doc.pregnancyType,
+        status: doc.status,
+        createdAt: doc.createdAt?.toISOString(),
+        updatedAt: doc.updatedAt?.toISOString(),
+    };
+}
+
 export async function createPregnancy(input: CreatePregnancyInput): Promise<string> {
     try {
-        const docRef = await addDoc(collection(db, 'pregnancies'), {
-            userId: input.userId,
+        await connectToDatabase();
+        const created = await PregnancyModel.create({
+            ...input,
             calculationMethod: input.calculationMethod ?? 'lmp',
-            dueDate: Timestamp.fromDate(input.dueDate),
-            lmpDate: input.lmpDate ? Timestamp.fromDate(input.lmpDate) : null,
-            cycleLengthDays: input.cycleLengthDays ?? null,
-            babyNickname: input.babyNickname ?? null,
-            pregnancyType: input.pregnancyType ?? 'singleton',
-            status: 'active' as PregnancyStatus,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
         });
 
-        return docRef.id;
+        return created._id;
     } catch (e) {
         console.error('Error creating pregnancy:', e);
         throw new Error('Could not create pregnancy record.');
@@ -72,28 +70,9 @@ export async function getPregnancy(pregnancyId: string): Promise<PregnancyRecord
     if (!pregnancyId) return null;
 
     try {
-        const docRef = doc(db, 'pregnancies', pregnancyId);
-        const docSnap = await getDoc(docRef);
-
-        if (!docSnap.exists()) {
-            return null;
-        }
-
-        const data = docSnap.data();
-
-        return {
-            id: docSnap.id,
-            userId: data.userId,
-            calculationMethod: data.calculationMethod,
-            dueDate: (data.dueDate as Timestamp)?.toDate().toISOString(),
-            lmpDate: data.lmpDate ? (data.lmpDate as Timestamp).toDate().toISOString() : undefined,
-            cycleLengthDays: data.cycleLengthDays ?? undefined,
-            babyNickname: data.babyNickname ?? undefined,
-            pregnancyType: data.pregnancyType,
-            status: data.status,
-            createdAt: (data.createdAt as Timestamp)?.toDate().toISOString(),
-            updatedAt: (data.updatedAt as Timestamp)?.toDate().toISOString(),
-        };
+        await connectToDatabase();
+        const doc = await PregnancyModel.findById(pregnancyId).lean();
+        return doc ? toPregnancyRecord(doc) : null;
     } catch (e) {
         console.error('Error fetching pregnancy:', e);
         throw new Error('Could not fetch pregnancy record.');
@@ -102,32 +81,9 @@ export async function getPregnancy(pregnancyId: string): Promise<PregnancyRecord
 
 export async function getActivePregnancyByUserId(userId: string): Promise<PregnancyRecord | null> {
     try {
-        const q = query(
-            collection(db, 'pregnancies'),
-            where('userId', '==', userId),
-            where('status', '==', 'active')
-        );
-
-        const snapshot = await getDocs(q);
-
-        if (snapshot.empty) return null;
-
-        const docSnap = snapshot.docs[0];
-        const data = docSnap.data();
-
-        return {
-            id: docSnap.id,
-            userId: data.userId,
-            calculationMethod: data.calculationMethod,
-            dueDate: (data.dueDate as Timestamp)?.toDate().toISOString(),
-            lmpDate: data.lmpDate ? (data.lmpDate as Timestamp).toDate().toISOString() : undefined,
-            cycleLengthDays: data.cycleLengthDays ?? undefined,
-            babyNickname: data.babyNickname ?? undefined,
-            pregnancyType: data.pregnancyType,
-            status: data.status,
-            createdAt: (data.createdAt as Timestamp)?.toDate().toISOString(),
-            updatedAt: (data.updatedAt as Timestamp)?.toDate().toISOString(),
-        };
+        await connectToDatabase();
+        const doc = await PregnancyModel.findOne({ userId, status: 'active' }).lean();
+        return doc ? toPregnancyRecord(doc) : null;
     } catch (e) {
         console.error('Error querying active pregnancy:', e);
         throw new Error('Could not query active pregnancy.');
@@ -135,22 +91,17 @@ export async function getActivePregnancyByUserId(userId: string): Promise<Pregna
 }
 
 export async function updatePregnancy(pregnancyId: string, input: UpdatePregnancyInput): Promise<PregnancyRecord> {
-    const docRef = doc(db, 'pregnancies', pregnancyId);
-
-    const updates: Record<string, unknown> = {
-        updatedAt: serverTimestamp(),
-    };
-
-    if (input.babyNickname !== undefined) updates.babyNickname = input.babyNickname;
-    if (input.dueDate !== undefined) updates.dueDate = Timestamp.fromDate(input.dueDate);
-    if (input.status !== undefined) updates.status = input.status;
-
     try {
-        await updateDoc(docRef, updates);
+        await connectToDatabase();
+        const { babyNickname, dueDate, status } = input;
+        const updated = await PregnancyModel.findOneAndUpdate(
+            { _id: pregnancyId },
+            { $set: { babyNickname, dueDate, status } }, // Mongoose leaves out undefined values
+            { returnDocument: 'after' }
+        ).lean();
 
-        const updated = await getPregnancy(pregnancyId);
-        if (!updated) throw new Error('Pregnancy record not found after update.');
-        return updated;
+        if (!updated) throw new Error('Pregnancy record not found.');
+        return toPregnancyRecord(updated);
     } catch (e) {
         console.error('Error updating pregnancy:', e);
         throw new Error('Could not update pregnancy record.');

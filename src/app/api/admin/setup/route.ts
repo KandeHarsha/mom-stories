@@ -1,4 +1,5 @@
-import { auth } from '@/lib/auth';
+import { connectToDatabase } from '@/lib/mongodb';
+import { UserModel } from '@/models/user';
 import { NextRequest } from 'next/server';
 
 /**
@@ -26,30 +27,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Find user by email (you'll need to implement this based on your DB adapter)
-    // For MongoDB, you can do:
-    const { MongoClient } = require('mongodb');
-    const client = new MongoClient(process.env.MONGODB_CLUSTER_URL as string);
-    await client.connect();
-    const db = client.db(process.env.ENV === 'production' ? 'mom-stories-prod' : undefined);
-    
-    const user = await db.collection('user').findOne({ email });
-    
-    if (!user) {
-      await client.close();
+    await connectToDatabase();
+    const result = await UserModel.updateOne({ email }, { $set: { role: 'admin' } });
+
+    if (result.matchedCount === 0) {
       return Response.json(
         { error: 'User not found' },
         { status: 404 }
       );
     }
-
-    // Update user role to admin
-    await db.collection('user').updateOne(
-      { _id: user._id },
-      { $set: { role: 'admin' } }
-    );
-    
-    await client.close();
 
     return Response.json({ 
       success: true, 

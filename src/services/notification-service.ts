@@ -1,6 +1,6 @@
 // src/services/notification-service.ts
-import { db } from '@/lib/firebase';
-import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { connectToDatabase } from '@/lib/mongodb';
+import { PushTokenModel } from '@/models/push-token';
 
 interface ExpoNotificationPayload {
   to: string | string[];
@@ -55,21 +55,18 @@ interface PushTokenData {
 export async function savePushToken(data: PushTokenData): Promise<void> {
     const { userId, expoPushToken, deviceManufacturer, deviceModelName } = data;
 
-    // Sanitize the token to create a valid Firestore document ID
-    const sanitizedToken = expoPushToken.replace(/\[|\]/g, '');
-    const docId = `${userId}_${sanitizedToken}`;
-    const tokenDocRef = doc(db, 'pushTokens', docId);
-
     try {
-        const tokenData = {
-            userId,
-            expoPushToken,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-            ...(deviceManufacturer && { deviceManufacturer }),
-            ...(deviceModelName && { deviceModelName }),
-        };
-        await setDoc(tokenDocRef, tokenData, { merge: true });
+        await connectToDatabase();
+        await PushTokenModel.updateOne(
+            { userId, expoPushToken },
+            {
+                $set: {
+                    ...(deviceManufacturer && { deviceManufacturer }),
+                    ...(deviceModelName && { deviceModelName }),
+                },
+            },
+            { upsert: true }
+        );
     } catch (e) {
         console.error("Error saving push token: ", e);
         throw new Error('Could not save push token.');
