@@ -1,6 +1,7 @@
 // src/services/journal-service.ts
-import { db, storage } from '@/lib/firebase';
-import { collection, addDoc, serverTimestamp, query, getDocs, orderBy, Timestamp, deleteDoc, doc, updateDoc, where, getDoc } from 'firebase/firestore';
+import { storage } from '@/lib/firebase';
+import { connectToDatabase } from '@/lib/mongodb';
+import { JournalEntryModel } from '@/models/journal-entry';
 import { ref, uploadBytes, getDownloadURL, uploadBytesResumable } from "firebase/storage";
 
 export interface JournalEntry {
@@ -8,24 +9,19 @@ export interface JournalEntry {
     userId: string;
     title: string;
     content: string;
-    createdAt: any; // Can be Timestamp on read, FieldValue on write
+    createdAt: any; // Human-readable on read, e.g. "Yesterday"
+    updatedAt?: any;
     imageUrl?: string;
     voiceNoteUrl?: string;
     category?: string;
     tags?: string[];
 }
 
-export interface JournalEntryData extends Omit<JournalEntry, 'id' | 'createdAt'> {
-    createdAt: Timestamp;
-}
-
-export async function addJournalEntry(entry: Omit<JournalEntry, 'id' | 'createdAt' | 'voiceNoteUrl'> & { voiceNoteUrl?: string }) {
+export async function addJournalEntry(entry: Omit<JournalEntry, 'id' | 'createdAt' | 'updatedAt' | 'voiceNoteUrl'> & { voiceNoteUrl?: string }) {
     try {
-        const docRef = await addDoc(collection(db, 'journalEntries'), {
-            ...entry,
-            createdAt: serverTimestamp(),
-        });
-        return docRef.id;
+        await connectToDatabase();
+        const created = await JournalEntryModel.create(entry);
+        return created._id;
     } catch (e) {
         console.error("Error adding document: ", e);
         throw new Error('Could not save journal entry.');
@@ -34,17 +30,12 @@ export async function addJournalEntry(entry: Omit<JournalEntry, 'id' | 'createdA
 
 export async function updateJournalEntry(entryId: string, userId: string, data: Partial<Pick<JournalEntry, 'title' | 'content' | 'category' | 'tags'>>): Promise<void> {
     try {
-        const docRef = doc(db, 'journalEntries', entryId);
-        const docSnap = await getDoc(docRef);
+        await connectToDatabase();
+        const result = await JournalEntryModel.updateOne({ _id: entryId, userId }, { $set: data });
 
-        if (!docSnap.exists() || docSnap.data().userId !== userId) {
+        if (result.matchedCount === 0) {
             throw new Error("Unauthorized or entry not found.");
         }
-
-        await updateDoc(docRef, {
-            ...data,
-            updatedAt: serverTimestamp(),
-        });
     } catch (e) {
         console.error("Error updating document: ", e);
         throw new Error('Could not update journal entry.');
@@ -53,14 +44,12 @@ export async function updateJournalEntry(entryId: string, userId: string, data: 
 
 export async function deleteJournalEntry(entryId: string, userId: string): Promise<void> {
     try {
-        const docRef = doc(db, 'journalEntries', entryId);
-        const docSnap = await getDoc(docRef);
+        await connectToDatabase();
+        const result = await JournalEntryModel.deleteOne({ _id: entryId, userId });
 
-        if (!docSnap.exists() || docSnap.data().userId !== userId) {
+        if (result.deletedCount === 0) {
             throw new Error("Unauthorized or entry not found.");
         }
-
-        await deleteDoc(docRef);
     } catch (e) {
         console.error("Error deleting document: ", e);
         throw new Error('Could not delete journal entry.');
@@ -103,16 +92,10 @@ export async function uploadFileAndGetURL(file: File | ArrayBuffer, userId: stri
 
 export async function getJournalEntries(userId: string): Promise<JournalEntry[]> {
     try {
-        const q = query(
-            collection(db, "journalEntries"), 
-            where("userId", "==", userId),
-            orderBy("createdAt", "desc")
-        );
-        const querySnapshot = await getDocs(q);
-        const entries: JournalEntry[] = [];
-        querySnapshot.forEach((doc) => {
-            const data = doc.data() as JournalEntryData;
-            const createdAt = data.createdAt.toDate();
+        await connectToDatabase();
+        const docs = await JournalEntryModel.find({ userId }).sort({ createdAt: -1 }).lean();
+
+        return docs.map(({ _id, createdAt, ...data }) => {
             // Simple date formatting, can be improved with a library like date-fns
             const now = new Date();
             const diffDays = Math.round((now.getTime() - createdAt.getTime()) / (1000 * 60 * 60 * 24));
@@ -120,14 +103,8 @@ export async function getJournalEntries(userId: string): Promise<JournalEntry[]>
             if (diffDays === 0) dateStr = 'Today';
             if (diffDays === 1) dateStr = 'Yesterday';
 
-
-            entries.push({
-                ...data,
-                id: doc.id,
-                createdAt: dateStr
-            });
+            return { ...data, id: _id, createdAt: dateStr };
         });
-        return entries;
     } catch (e) {
         console.error("Error getting documents: ", e);
         throw new Error('Could not fetch journal entries.');

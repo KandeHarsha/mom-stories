@@ -1,7 +1,7 @@
 
 // src/services/user-service.ts
-import { db } from '@/lib/firebase';
-import { doc, getDoc, setDoc, serverTimestamp, Timestamp } from 'firebase/firestore';
+import { connectToDatabase } from '@/lib/mongodb';
+import { UserProfileModel } from '@/models/user-profile';
 
 export interface UserProfile {
     id: string;
@@ -20,30 +20,10 @@ export interface UserProfile {
     childId?: string;
 }
 
-// src/services/profile-service.ts
-export async function updateProfileApi(data: { name: string; phase: string; userId: string }) {
-  try {
-    const token = localStorage.getItem('session_token');
-    const response = await fetch('/api/profile', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-      body: JSON.stringify(data),
-    });
-    return await response.json();
-  } catch (error) {
-    return { error: (error as Error).message };
-  }
-}
-
-
 export async function createUserProfile(userId: string, data: Partial<UserProfile>) {
-     try {
-        const docRef = doc(db, 'userProfiles', userId);
-        await setDoc(docRef, {
-            ...data,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-        }, { merge: true });
+    try {
+        await connectToDatabase();
+        await UserProfileModel.updateOne({ _id: userId }, { $set: data }, { upsert: true });
     } catch (e) {
         console.error("Error creating user profile: ", e);
         throw new Error('Could not create user profile.');
@@ -55,19 +35,17 @@ export async function getUserProfile(userId: string): Promise<UserProfile | null
     if (!userId) return null;
     
     try {
-        const docRef = doc(db, 'userProfiles', userId);
-        const docSnap = await getDoc(docRef);
+        await connectToDatabase();
+        const profile = await UserProfileModel.findById(userId).lean();
 
-        if (docSnap.exists()) {
-            const data = docSnap.data();
-            // Convert Timestamp to a serializable format (ISO string)
-            const profileData = {
-                id: docSnap.id,
+        if (profile) {
+            const { _id, createdAt, updatedAt, ...data } = profile;
+            return {
+                id: _id,
                 ...data,
-                updatedAt: (data.updatedAt as Timestamp)?.toDate().toISOString() || new Date().toISOString(),
-                createdAt: (data.createdAt as Timestamp)?.toDate().toISOString() || new Date().toISOString(),
+                updatedAt: (updatedAt ?? new Date()).toISOString(),
+                createdAt: (createdAt ?? new Date()).toISOString(),
             } as UserProfile;
-            return profileData;
         } else {
             console.log(`No profile found for user ${userId}, creating one.`);
             // This part might need to be adjusted based on where you get the initial name/email
@@ -75,10 +53,8 @@ export async function getUserProfile(userId: string): Promise<UserProfile | null
             const defaultProfile = { 
                 FirstName: 'New User',
                 Email: [{Type: "Primary", Value: "xxxxxx@yyy.com"}],
-                updatedAt: serverTimestamp(),
-                createdAt: serverTimestamp(),
             };
-            await setDoc(docRef, defaultProfile);
+            await UserProfileModel.create({ _id: userId, ...defaultProfile });
             return { Uid: userId, ...defaultProfile, updatedAt: new Date().toISOString(), createdAt: new Date().toISOString() } as UserProfile;
         }
     } catch (e) {
@@ -89,11 +65,10 @@ export async function getUserProfile(userId: string): Promise<UserProfile | null
 
 export async function updateUserProfile(userId: string, data: Partial<Omit<UserProfile, 'id' | 'Uid' | 'Email'>>) {
     try {
-        const docRef = doc(db, 'userProfiles', userId);
-        await setDoc(docRef, { ...data, updatedAt: serverTimestamp() }, { merge: true });
+        await connectToDatabase();
+        await UserProfileModel.updateOne({ _id: userId }, { $set: data }, { upsert: true });
     } catch (e) {
         console.error("Error updating user profile: ", e);
         throw new Error('Could not update user profile.');
     }
 }
-

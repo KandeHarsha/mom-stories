@@ -1,18 +1,8 @@
 // src/services/ai-support-service.ts
-import { db } from '@/lib/firebase';
-import { 
-  collection, 
-  addDoc, 
-  serverTimestamp, 
-  query, 
-  getDocs, 
-  orderBy, 
-  where, 
-  Timestamp,
-  updateDoc,
-  doc,
-  getDoc
-} from 'firebase/firestore';
+import { connectToDatabase } from '@/lib/mongodb';
+import { toSerializedTimestamp, type SerializedTimestamp } from '@/lib/timestamp';
+import { AIMessageModel, type AIMessageDocument } from '@/models/ai-message';
+import { AISessionModel, type AISessionDocument } from '@/models/ai-session';
 
 /**
  * Type definitions for AI Support
@@ -29,8 +19,8 @@ export interface AISession {
   id: string;
   userId: string;
   title: string;
-  createdAt: Timestamp;
-  updatedAt: Timestamp;
+  createdAt: SerializedTimestamp;
+  updatedAt: SerializedTimestamp;
 }
 
 export interface AIMessage {
@@ -41,7 +31,20 @@ export interface AIMessage {
   role: 'user' | 'model' | 'system';
   metadata?: MessageMetadata;
   isSaved: boolean;
-  createdAt: Timestamp;
+  createdAt: SerializedTimestamp;
+}
+
+function toSession({ _id, createdAt, updatedAt, ...data }: AISessionDocument): AISession {
+  return {
+    id: _id,
+    ...data,
+    createdAt: toSerializedTimestamp(createdAt),
+    updatedAt: toSerializedTimestamp(updatedAt),
+  };
+}
+
+function toMessage({ _id, createdAt, updatedAt, ...data }: AIMessageDocument): AIMessage {
+  return { id: _id, ...data, createdAt: toSerializedTimestamp(createdAt) };
 }
 
 /**
@@ -49,13 +52,9 @@ export interface AIMessage {
  */
 export async function createSession(userId: string, title: string): Promise<string> {
   try {
-    const docRef = await addDoc(collection(db, 'aiSessions'), {
-      userId,
-      title,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-    return docRef.id;
+    await connectToDatabase();
+    const created = await AISessionModel.create({ userId, title });
+    return created._id;
   } catch (error) {
     console.error("Error creating AI session: ", error);
     throw new Error('Could not create AI session.');
@@ -67,10 +66,12 @@ export async function createSession(userId: string, title: string): Promise<stri
  */
 export async function updateSession(sessionId: string): Promise<void> {
   try {
-    const docRef = doc(db, 'aiSessions', sessionId);
-    await updateDoc(docRef, {
-      updatedAt: serverTimestamp(),
-    });
+    await connectToDatabase();
+    const result = await AISessionModel.updateOne({ _id: sessionId }, { $set: { updatedAt: new Date() } });
+
+    if (result.matchedCount === 0) {
+      throw new Error('Session not found.');
+    }
   } catch (error) {
     console.error("Error updating session: ", error);
     throw new Error('Could not update session.');
@@ -82,24 +83,19 @@ export async function updateSession(sessionId: string): Promise<void> {
  */
 export async function getSessionById(sessionId: string, userId: string): Promise<AISession | null> {
   try {
-    const docRef = doc(db, 'aiSessions', sessionId);
-    const docSnap = await getDoc(docRef);
+    await connectToDatabase();
+    const session = await AISessionModel.findById(sessionId).lean();
 
-    if (!docSnap.exists()) {
+    if (!session) {
       return null;
     }
 
-    const sessionData = docSnap.data();
-    
     // Verify ownership
-    if (sessionData.userId !== userId) {
+    if (session.userId !== userId) {
       throw new Error('Unauthorized access to session.');
     }
 
-    return {
-      id: docSnap.id,
-      ...sessionData,
-    } as AISession;
+    return toSession(session);
   } catch (error) {
     console.error("Error fetching session: ", error);
     throw error;
@@ -117,22 +113,15 @@ export async function createMessage(
   metadata?: MessageMetadata
 ): Promise<string> {
   try {
-    // Filter out undefined values from metadata to avoid Firebase errors
-    const cleanMetadata = metadata ? 
-      Object.fromEntries(
-        Object.entries(metadata).filter(([_, value]) => value !== undefined)
-      ) : {};
-    
-    const docRef = await addDoc(collection(db, 'aiMessages'), {
+    await connectToDatabase();
+    const created = await AIMessageModel.create({
       sessionId,
       userId,
       content,
       role,
-      metadata: cleanMetadata,
-      isSaved: false,
-      createdAt: serverTimestamp(),
+      metadata: metadata ?? {},
     });
-    return docRef.id;
+    return created._id;
   } catch (error) {
     console.error("Error creating message: ", error);
     throw new Error('Could not create message.');
@@ -144,23 +133,9 @@ export async function createMessage(
  */
 export async function getSessions(userId: string): Promise<AISession[]> {
   try {
-    const q = query(
-      collection(db, 'aiSessions'),
-      where('userId', '==', userId),
-      orderBy('updatedAt', 'desc')
-    );
-    
-    const querySnapshot = await getDocs(q);
-    const sessions: AISession[] = [];
-    
-    querySnapshot.forEach((doc) => {
-      sessions.push({
-        id: doc.id,
-        ...doc.data(),
-      } as AISession);
-    });
-    
-    return sessions;
+    await connectToDatabase();
+    const sessions = await AISessionModel.find({ userId }).sort({ updatedAt: -1 }).lean();
+    return sessions.map(toSession);
   } catch (error) {
     console.error("Error fetching sessions: ", error);
     throw new Error('Could not fetch sessions.');
@@ -172,23 +147,9 @@ export async function getSessions(userId: string): Promise<AISession[]> {
  */
 export async function getMessagesBySession(sessionId: string): Promise<AIMessage[]> {
   try {
-    const q = query(
-      collection(db, 'aiMessages'),
-      where('sessionId', '==', sessionId),
-      orderBy('createdAt', 'asc')
-    );
-    
-    const querySnapshot = await getDocs(q);
-    const messages: AIMessage[] = [];
-    
-    querySnapshot.forEach((doc) => {
-      messages.push({
-        id: doc.id,
-        ...doc.data(),
-      } as AIMessage);
-    });
-    
-    return messages;
+    await connectToDatabase();
+    const messages = await AIMessageModel.find({ sessionId }).sort({ createdAt: 1 }).lean();
+    return messages.map(toMessage);
   } catch (error) {
     console.error("Error fetching messages: ", error);
     throw new Error('Could not fetch messages.');
@@ -204,16 +165,12 @@ export async function updateMessageSaveStatus(
   isSaved: boolean
 ): Promise<void> {
   try {
-    const docRef = doc(db, 'aiMessages', messageId);
-    const docSnap = await getDoc(docRef);
+    await connectToDatabase();
+    const result = await AIMessageModel.updateOne({ _id: messageId, userId }, { $set: { isSaved } });
 
-    if (!docSnap.exists() || docSnap.data().userId !== userId) {
+    if (result.matchedCount === 0) {
       throw new Error('Unauthorized or message not found.');
     }
-
-    await updateDoc(docRef, {
-      isSaved,
-    });
   } catch (error) {
     console.error("Error updating message save status: ", error);
     throw error;
@@ -225,24 +182,9 @@ export async function updateMessageSaveStatus(
  */
 export async function getSavedMessages(userId: string): Promise<AIMessage[]> {
   try {
-    const q = query(
-      collection(db, 'aiMessages'),
-      where('userId', '==', userId),
-      where('isSaved', '==', true),
-      orderBy('createdAt', 'desc')
-    );
-
-    const querySnapshot = await getDocs(q);
-    const messages: AIMessage[] = [];
-
-    querySnapshot.forEach((doc) => {
-      messages.push({
-        id: doc.id,
-        ...doc.data(),
-      } as AIMessage);
-    });
-
-    return messages;
+    await connectToDatabase();
+    const messages = await AIMessageModel.find({ userId, isSaved: true }).sort({ createdAt: -1 }).lean();
+    return messages.map(toMessage);
   } catch (error) {
     console.error("Error fetching saved messages: ", error);
     throw new Error('Could not fetch saved messages.');

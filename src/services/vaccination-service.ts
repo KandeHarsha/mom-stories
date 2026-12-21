@@ -1,6 +1,7 @@
 // src/services/vaccination-service.ts
-import { db } from '@/lib/firebase';
-import { collection, doc, getDoc, getDocs, query, setDoc, where } from 'firebase/firestore';
+import { connectToDatabase } from '@/lib/mongodb';
+import { UserVaccinationStatusModel } from '@/models/user-vaccination-status';
+import { VaccineModel } from '@/models/vaccine';
 
 export interface Vaccine {
     id: string;
@@ -41,47 +42,37 @@ const defaultVaccinationSchedule: Omit<Vaccine, 'id'>[] = [
 ];
 
 async function seedVaccines() {
-    const vaccinesCol = collection(db, 'vaccines');
-    const snapshot = await getDocs(vaccinesCol);
-    if (snapshot.empty) {
-        console.log('Vaccines collection is empty, seeding...');
-        const batch = defaultVaccinationSchedule.map((vax, index) => {
-            const id = `${vax.name.toLowerCase().replace(/[^a-z0-9]/g, '')}${vax.dose.charAt(0)}`;
-            const vaxDocRef = doc(vaccinesCol, id);
-            return setDoc(vaxDocRef, vax);
-        });
-        await Promise.all(batch);
-        console.log('Finished seeding vaccines.');
-    }
+    if (await VaccineModel.exists({})) return;
+
+    console.log('Vaccines collection is empty, seeding...');
+    // Upserts, so two requests seeding at the same time cannot create duplicates.
+    await VaccineModel.bulkWrite(defaultVaccinationSchedule.map((vax) => ({
+        updateOne: {
+            filter: { _id: `${vax.name.toLowerCase().replace(/[^a-z0-9]/g, '')}${vax.dose.charAt(0)}` },
+            update: { $set: vax },
+            upsert: true,
+        },
+    })));
+    console.log('Finished seeding vaccines.');
 }
 
 
 async function getAllVaccines(): Promise<Vaccine[]> {
     await seedVaccines(); // Ensure vaccines exist
-    const vaccinesCol = collection(db, 'vaccines');
-    const q = query(vaccinesCol, where('order', '>', 0)); // A simple query to fetch all
-    const snapshot = await getDocs(q);
-    const vaccines: Vaccine[] = [];
-    snapshot.forEach(doc => {
-        vaccines.push({ id: doc.id, ...doc.data() } as Vaccine);
-    });
-    return vaccines.sort((a, b) => a.order - b.order);
+    const docs = await VaccineModel.find().sort({ order: 1 }).lean();
+    return docs.map(({ _id, ...data }) => ({ id: _id, ...data }));
 }
 
 export async function getVaccinations(userId: string): Promise<MergedVaccination[]> {
-    const allVaccines = await getAllVaccines();
+    await connectToDatabase();
+    const [allVaccines, statuses] = await Promise.all([
+        getAllVaccines(),
+        UserVaccinationStatusModel.find({ userId }).lean(),
+    ]);
 
-    const userStatusCol = collection(db, 'userVaccinationStatus');
-    const q = query(userStatusCol, where('userId', '==', userId));
-    const statusSnapshot = await getDocs(q);
+    const userStatuses = new Map(statuses.map((status) => [status.vaccineId, status]));
 
-    const userStatuses = new Map<string, UserVaccinationStatus>();
-    statusSnapshot.forEach(doc => {
-        const data = doc.data() as UserVaccinationStatus;
-        userStatuses.set(data.vaccineId, data);
-    });
-
-    const mergedVaccinations: MergedVaccination[] = allVaccines.map(vaccine => {
+    return allVaccines.map((vaccine) => {
         const userStatus = userStatuses.get(vaccine.id);
         return {
             ...vaccine,
@@ -89,40 +80,19 @@ export async function getVaccinations(userId: string): Promise<MergedVaccination
             imageUrl: userStatus?.imageUrl,
         };
     });
-
-    return mergedVaccinations;
 }
 
 export async function updateVaccinationStatus(userId: string, vaccineId: string, status: 0 | 1, imageUrl?: string): Promise<void> {
-    const docId = `${userId}_${vaccineId}`;
-    const statusDocRef = doc(db, 'userVaccinationStatus', docId);
-
     try {
-        const docSnap = await getDoc(statusDocRef);
-        
-        const data: UserVaccinationStatus = {
-            userId,
-            vaccineId,
-            status,
-        };
+        await connectToDatabase();
 
-        let finalImageUrl: string | undefined = imageUrl;
+        // Marking as pending removes the image. Otherwise a new image replaces the old one,
+        // and the old one is kept when no new image is provided.
+        const update = status === 0
+            ? { $set: { status }, $unset: { imageUrl: 1 as const } }
+            : { $set: { status, ...(imageUrl && { imageUrl }) } };
 
-        // If a new image isn't provided, and the doc exists, keep the old one.
-        if (imageUrl === undefined && docSnap.exists()) {
-            finalImageUrl = docSnap.data().imageUrl;
-        }
-
-        if (finalImageUrl) {
-            data.imageUrl = finalImageUrl;
-        }
-        
-        // If marking as pending, always remove the image URL.
-        if (status === 0 && data.imageUrl) {
-            delete data.imageUrl;
-        }
-
-        await setDoc(statusDocRef, data, { merge: true });
+        await UserVaccinationStatusModel.updateOne({ userId, vaccineId }, update, { upsert: true });
     } catch(e) {
         console.error("Error updating vaccination status:", e);
         throw new Error("Could not update vaccination status.");

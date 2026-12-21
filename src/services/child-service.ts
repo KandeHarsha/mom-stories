@@ -1,16 +1,16 @@
 // src/services/child-service.ts
-import { db } from '@/lib/firebase';
-import { doc, getDoc, serverTimestamp, Timestamp, collection, addDoc, updateDoc, arrayUnion } from 'firebase/firestore';
+import { connectToDatabase } from '@/lib/mongodb';
+import { ChildModel } from '@/models/child';
 
 export interface ChildProfile {
     id: string;
     parentId: string;
     name: string;
-    birthday: any; // Can be Timestamp on read, Date on write
+    birthday: string; // ISO date string
     gender: 'Male' | 'Female' | 'Other';
-    height: { value: number; date: any }[];
-    weight: { value: number; date: any }[];
-    createdAt: any;
+    height: { value: number; date: string }[];
+    weight: { value: number; date: string }[];
+    createdAt: string;
 }
 
 interface CreateChildProfileInput {
@@ -22,19 +22,25 @@ interface CreateChildProfileInput {
     gender: 'Male' | 'Female' | 'Other';
 }
 
+function toIsoMeasurements(measurements: { value: number; date: Date }[]) {
+    return [...measurements]
+        .sort((a, b) => a.date.getTime() - b.date.getTime())
+        .map(({ value, date }) => ({ value, date: date.toISOString() }));
+}
+
 export async function createChildProfile(input: CreateChildProfileInput): Promise<string> {
     try {
-        const childDocRef = await addDoc(collection(db, 'children'), {
+        await connectToDatabase();
+        const created = await ChildModel.create({
             parentId: input.parentId,
             name: input.name,
-            birthday: Timestamp.fromDate(input.birthday),
+            birthday: input.birthday,
             gender: input.gender,
-            height: [{ value: input.birthHeight, date: Timestamp.fromDate(input.birthday) }],
-            weight: [{ value: input.birthWeight, date: Timestamp.fromDate(input.birthday) }],
-            createdAt: serverTimestamp(),
+            height: [{ value: input.birthHeight, date: input.birthday }],
+            weight: [{ value: input.birthWeight, date: input.birthday }],
         });
 
-        return childDocRef.id;
+        return created._id;
     } catch (e) {
         console.error("Error creating child profile: ", e);
         throw new Error('Could not create child profile.');
@@ -45,33 +51,24 @@ export async function getChildProfile(childId: string): Promise<ChildProfile | n
     if (!childId) return null;
     
     try {
-        const docRef = doc(db, 'children', childId);
-        const docSnap = await getDoc(docRef);
+        await connectToDatabase();
+        const child = await ChildModel.findById(childId).lean();
 
-        if (docSnap.exists()) {
-            const data = docSnap.data();
-            // Convert Timestamps to a serializable format (ISO string)
-            const profileData: ChildProfile = {
-                id: docSnap.id,
-                parentId: data.parentId,
-                name: data.name,
-                gender: data.gender,
-                birthday: (data.birthday as Timestamp)?.toDate().toISOString(),
-                createdAt: (data.createdAt as Timestamp)?.toDate().toISOString(),
-                height: data.height.map((h: { value: number, date: Timestamp | Date }) => ({
-                    value: h.value,
-                    date: h.date instanceof Timestamp ? h.date.toDate().toISOString() : new Date(h.date).toISOString(),
-                })).sort((a: { value: number, date: string }, b: { value: number, date: string }) => new Date(a.date).getTime() - new Date(b.date).getTime()),
-                weight: data.weight.map((w: { value: number, date: Timestamp | Date }) => ({
-                    value: w.value,
-                    date: w.date instanceof Timestamp ? w.date.toDate().toISOString() : new Date(w.date).toISOString(),
-                })).sort((a: { value: number, date: string }, b: { value: number, date: string }) => new Date(a.date).getTime() - new Date(b.date).getTime()),
-            };
-            return profileData;
-        } else {
+        if (!child) {
             console.warn(`No child profile found for ID ${childId}.`);
             return null;
         }
+
+        return {
+            id: child._id,
+            parentId: child.parentId,
+            name: child.name,
+            gender: child.gender,
+            birthday: child.birthday.toISOString(),
+            createdAt: child.createdAt.toISOString(),
+            height: toIsoMeasurements(child.height),
+            weight: toIsoMeasurements(child.weight),
+        };
     } catch (e) {
         console.error("Error getting child profile: ", e);
         throw new Error('Could not fetch child profile.');
@@ -81,24 +78,25 @@ export async function getChildProfile(childId: string): Promise<ChildProfile | n
 export async function addMeasurement(childId: string, measurement: { weight?: number; height?: number; date: Date }): Promise<void> {
     if (!childId) throw new Error('Child ID is required.');
 
-    const docRef = doc(db, 'children', childId);
+    const { weight, height, date } = measurement;
 
-    const dataToUpdate: any = {};
-    const measurementDate = Timestamp.fromDate(measurement.date);
-
-    if (measurement.weight) {
-        dataToUpdate.weight = arrayUnion({ value: measurement.weight, date: measurementDate });
-    }
-    if (measurement.height) {
-        dataToUpdate.height = arrayUnion({ value: measurement.height, date: measurementDate });
-    }
-    
-    if (Object.keys(dataToUpdate).length === 0) {
+    if (!weight && !height) {
         throw new Error('No new measurement data provided.');
     }
 
     try {
-        await updateDoc(docRef, dataToUpdate);
+        await connectToDatabase();
+        // $addToSet skips a measurement that is already recorded
+        const result = await ChildModel.updateOne({ _id: childId }, {
+            $addToSet: {
+                ...(weight && { weight: { value: weight, date } }),
+                ...(height && { height: { value: height, date } }),
+            },
+        });
+
+        if (result.matchedCount === 0) {
+            throw new Error('Child profile not found.');
+        }
     } catch (e) {
         console.error("Error adding measurement: ", e);
         throw new Error('Could not add measurement.');
