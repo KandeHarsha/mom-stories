@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { aiPoweredSupport, ConversationHistory } from '@/ai/flows/ai-powered-support';
+import { AISupportError } from '@/ai/gemini-errors';
 import { auth } from '@/lib/auth';
 import { 
   createSession, 
@@ -120,6 +121,11 @@ export async function POST(request: Request) {
     });
 
   } catch (error) {
+    // Already logged with its cause by aiPoweredSupport
+    if (error instanceof AISupportError) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: error.httpStatus });
+    }
+
     console.error('Error in AI support API route:', error);
     return NextResponse.json({ error: 'An internal error occurred' }, { status: 500 });
   }

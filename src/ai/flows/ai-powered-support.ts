@@ -9,6 +9,7 @@ import { GoogleGenAI } from "@google/genai";
 import type * as GenAITypes from "@google/genai";
 import { getAppointments } from '@/services/appointment-service';
 import { getMedications } from '@/services/medication-service';
+import { toAISupportError, withGeminiRetry, withModelFallback } from '@/ai/gemini-errors';
 
 // Initialize the Gemini Client
 const apiKey = process.env.GEMINI_API_KEY;
@@ -203,6 +204,118 @@ function buildResponseObject(response: any) {
 }
 
 /**
+ * Answers one message with the given model, looking up her appointments or medications if asked to
+ */
+async function generateAnswer(
+  model: string,
+  config: any,
+  userInput: string,
+  userId: string,
+  history: ConversationHistory[]
+) {
+  // If no history, use generateContent for first message
+  if (history.length === 0) {
+    const response = await withGeminiRetry(() => client.models.generateContent({
+      model: model,
+      contents: userInput,
+      config: config,
+    }));
+
+    // Check if the model wants to call a function
+    const functionCall = extractFunctionCall(response);
+
+    if (functionCall) {
+      // Execute the function
+      const functionResult = await executeFunctionCall(functionCall, userId);
+
+      // Build the contents array for the second request
+      const contents = [
+        {
+          role: "user" as const,
+          parts: [{ text: userInput }],
+        },
+        response.candidates![0].content!,
+        {
+          role: "user" as const,
+          parts: [{
+            functionResponse: {
+              name: functionCall.name,
+              response: { result: functionResult },
+              // Include id only if it exists
+              ...(functionCall.id && { id: functionCall.id }),
+            },
+          }],
+        },
+      ];
+
+      // Get final response with function results
+      const finalResponse = await withGeminiRetry(() => client.models.generateContent({
+        model: model,
+        contents: contents,
+        config: config,
+      }));
+
+      return buildResponseObject(finalResponse);
+    }
+
+    return buildResponseObject(response);
+  }
+
+  // For multi-turn conversations, send the message in a chat session.
+  // Each attempt gets a new chat, so a failed one leaves nothing behind.
+  const response = await withGeminiRetry(() => client.chats.create({
+    model: model,
+    config: config,
+    history: history,
+  }).sendMessage({ message: userInput }));
+  
+  // Check if the model wants to call a function
+  const functionCall = extractFunctionCall(response);
+
+  if (functionCall) {
+    // Execute the function
+    const functionResult = await executeFunctionCall(functionCall, userId);
+
+    // Build updated history with function call and response
+    const updatedHistory = [
+      ...history,
+      {
+        role: "user" as const,
+        parts: [{ text: userInput }],
+      },
+      {
+        role: "model" as const,
+        parts: [{ functionCall: functionCall }],
+      },
+      {
+        role: "user" as const,
+        parts: [{
+          functionResponse: {
+            name: functionCall.name,
+            response: { result: functionResult },
+            // Include id only if it exists
+            ...(functionCall.id && { id: functionCall.id }),
+          },
+        }],
+      },
+    ];
+
+    // Request the final response in a new chat with the updated history
+    const finalResponse = await withGeminiRetry(() => client.chats.create({
+      model: model,
+      config: config,
+      history: updatedHistory,
+    }).sendMessage({ 
+      message: ""  // Empty message to get the response based on function result
+    }));
+
+    return buildResponseObject(finalResponse);
+  }
+
+  return buildResponseObject(response);
+}
+
+/**
  * Main function to handle 2-way AI support
  * @param userInput - The latest message from the mother
  * @param userId - The user's ID for fetching appointments
@@ -214,9 +327,6 @@ export async function aiPoweredSupport(
   history: ConversationHistory[] = []
 ) {
   try {
-    // Using Gemini 3.5 Flash for better function calling support with proper IDs
-    const model = "gemini-3.5-flash";
-
     // Get current timestamp for context
     const now = new Date();
     const currentDateTime = now.toLocaleString('en-US', {
@@ -251,114 +361,11 @@ Use this when discussing appointments, schedules, or time-sensitive information.
       }],
     };
 
-    // If no history, use generateContent for first message
-    if (history.length === 0) {
-      const response = await client.models.generateContent({
-        model: model,
-        contents: userInput,
-        config: config,
-      });
-
-      // Check if the model wants to call a function
-      const functionCall = extractFunctionCall(response);
-
-      if (functionCall) {
-        // Execute the function
-        const functionResult = await executeFunctionCall(functionCall, userId);
-
-        // Build the contents array for the second request
-        const contents = [
-          {
-            role: "user" as const,
-            parts: [{ text: userInput }],
-          },
-          response.candidates![0].content!,
-          {
-            role: "user" as const,
-            parts: [{
-              functionResponse: {
-                name: functionCall.name,
-                response: { result: functionResult },
-                // Include id only if it exists
-                ...(functionCall.id && { id: functionCall.id }),
-              },
-            }],
-          },
-        ];
-
-        // Get final response with function results
-        const finalResponse = await client.models.generateContent({
-          model: model,
-          contents: contents,
-          config: config,
-        });
-
-        return buildResponseObject(finalResponse);
-      }
-
-      return buildResponseObject(response);
-    }
-
-    // For multi-turn conversations, create a chat session
-    const chat = client.chats.create({
-      model: model,
-      config: config,
-      history: history,
-    });
-    
-    // Send the new message
-    const response = await chat.sendMessage({ message: userInput });
-    
-    // Check if the model wants to call a function
-    const functionCall = extractFunctionCall(response);
-
-    if (functionCall) {
-      // Execute the function
-      const functionResult = await executeFunctionCall(functionCall, userId);
-
-      // Build updated history with function call and response
-      const updatedHistory = [
-        ...history,
-        {
-          role: "user" as const,
-          parts: [{ text: userInput }],
-        },
-        {
-          role: "model" as const,
-          parts: [{ functionCall: functionCall }],
-        },
-        {
-          role: "user" as const,
-          parts: [{
-            functionResponse: {
-              name: functionCall.name,
-              response: { result: functionResult },
-              // Include id only if it exists
-              ...(functionCall.id && { id: functionCall.id }),
-            },
-          }],
-        },
-      ];
-
-      // Create a new chat with updated history
-      const newChat = client.chats.create({
-        model: model,
-        config: config,
-        history: updatedHistory,
-      });
-
-      // Request the final response
-      const finalResponse = await newChat.sendMessage({ 
-        message: ""  // Empty message to get the response based on function result
-      });
-
-      return buildResponseObject(finalResponse);
-    }
-
-    return buildResponseObject(response);
+    return await withModelFallback((model) => generateAnswer(model, config, userInput, userId, history));
 
   } catch (error) {
-    console.error("AI Support Error:", error);
-    throw new Error("I'm having a little trouble connecting right now. Please try again in a moment.");
+    const supportError = toAISupportError(error);
+    console.error(`AI Support Error [${supportError.code}]:`, error);
+    throw supportError;
   }
 }
