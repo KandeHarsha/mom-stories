@@ -1,6 +1,6 @@
 // src/services/journal-service.ts
 import { randomUUID } from 'crypto';
-import { getStorageBucket } from '@/lib/firebase-admin';
+import { getStorageBucket, type UserStorageFolder } from '@/lib/firebase-admin';
 import { connectToDatabase } from '@/lib/mongodb';
 import { JournalEntryModel } from '@/models/journal-entry';
 
@@ -61,7 +61,7 @@ function getFileExtension(mimeType: string): string {
     return parts[parts.length - 1];
 }
 
-export async function uploadFileAndGetURL(file: File | ArrayBuffer, userId: string, folder: string): Promise<string> {
+export async function uploadFileAndGetURL(file: File | ArrayBuffer, userId: string, folder: UserStorageFolder): Promise<string> {
     if (!file) {
         throw new Error("No file data provided.");
     }

@@ -1,6 +1,6 @@
 // src/services/account-deletion-service.ts
 import type { Model } from 'mongoose';
-import { getStorageBucket } from '@/lib/firebase-admin';
+import { getStorageBucket, USER_STORAGE_FOLDERS } from '@/lib/firebase-admin';
 import { connectToDatabase } from '@/lib/mongodb';
 import { AIMessageModel } from '@/models/ai-message';
 import { AIMessageReportModel } from '@/models/ai-message-report';
@@ -35,9 +35,6 @@ const USER_KEYED_MODELS: { model: Model<any>; field: string }[] = [
     { model: FitnessDataModel, field: 'userId' },
     { model: UserProfileModel, field: '_id' },
 ];
-
-// Firebase Storage folders that hold per-user uploads.
-const USER_STORAGE_FOLDERS = ['journal-images', 'journal-voice-notes', 'vaccination-tags'];
 
 async function deleteStorageFolder(path: string): Promise<void> {
     // The trailing slash keeps this from matching another user's ID that starts the same way.
