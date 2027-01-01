@@ -4,7 +4,8 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
     match /{allPaths=**} {
-      allow read, write: if true;
+      // Only the backend uses this project, with a service account that bypasses these rules.
+      allow read, write: if false;
     }
   }
 }

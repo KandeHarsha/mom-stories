@@ -1,8 +1,9 @@
 // src/services/account-deletion-service.ts
 import type { Model } from 'mongoose';
-import { storage } from '@/lib/firebase';
+import { getStorageBucket } from '@/lib/firebase-admin';
 import { connectToDatabase } from '@/lib/mongodb';
 import { AIMessageModel } from '@/models/ai-message';
+import { AIMessageReportModel } from '@/models/ai-message-report';
 import { AISessionModel } from '@/models/ai-session';
 import { AppointmentModel } from '@/models/appointment';
 import { ChildModel } from '@/models/child';
@@ -15,7 +16,6 @@ import { PregnancyModel } from '@/models/pregnancy';
 import { PushTokenModel } from '@/models/push-token';
 import { UserProfileModel } from '@/models/user-profile';
 import { UserVaccinationStatusModel } from '@/models/user-vaccination-status';
-import { deleteObject, listAll, ref } from 'firebase/storage';
 
 // Every collection that holds user data, with the field that stores the owner's user ID.
 const USER_KEYED_MODELS: { model: Model<any>; field: string }[] = [
@@ -28,6 +28,7 @@ const USER_KEYED_MODELS: { model: Model<any>; field: string }[] = [
     { model: PushTokenModel, field: 'userId' },
     { model: AISessionModel, field: 'userId' },
     { model: AIMessageModel, field: 'userId' },
+    { model: AIMessageReportModel, field: 'userId' },
     { model: NotificationRegistrationModel, field: 'userId' },
     { model: CustomerSupportTicketModel, field: 'userId' },
     { model: FitnessDataModel, field: 'userId' },
@@ -35,12 +36,11 @@ const USER_KEYED_MODELS: { model: Model<any>; field: string }[] = [
 ];
 
 // Firebase Storage folders that hold per-user uploads.
-const USER_STORAGE_FOLDERS = ['journal-images', 'journal-voice-notes'];
+const USER_STORAGE_FOLDERS = ['journal-images', 'journal-voice-notes', 'vaccination-tags'];
 
 async function deleteStorageFolder(path: string): Promise<void> {
-    const folderRef = ref(storage, path);
-    const { items } = await listAll(folderRef);
-    await Promise.all(items.map((item) => deleteObject(item)));
+    // The trailing slash keeps this from matching another user's ID that starts the same way.
+    await getStorageBucket().deleteFiles({ prefix: `${path}/` });
 }
 
 /**

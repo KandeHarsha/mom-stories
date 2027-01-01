@@ -1,8 +1,8 @@
 // src/services/journal-service.ts
-import { storage } from '@/lib/firebase';
+import { randomUUID } from 'crypto';
+import { getStorageBucket } from '@/lib/firebase-admin';
 import { connectToDatabase } from '@/lib/mongodb';
 import { JournalEntryModel } from '@/models/journal-entry';
-import { ref, uploadBytes, getDownloadURL, uploadBytesResumable } from "firebase/storage";
 
 export interface JournalEntry {
     id: string;
@@ -74,15 +74,24 @@ export async function uploadFileAndGetURL(file: File | ArrayBuffer, userId: stri
     // Generate a unique filename to avoid issues with iPhone uploads providing generic names
     const uniqueFileName = `${Date.now()}-${Math.random().toString(36).substring(2, 9)}.${getFileExtension(contentType)}`;
 
-    const storageRef = ref(storage, `${folder}/${userId}/${uniqueFileName}`);
-    
-    try {
-        const metadata = { contentType };
-        const uploadData = file instanceof File ? file : new Uint8Array(file);
+    const path = `${folder}/${userId}/${uniqueFileName}`;
 
-        const uploadTask = await uploadBytesResumable(storageRef, uploadData, metadata);
-        const downloadURL = await getDownloadURL(uploadTask.ref);
-        return downloadURL;
+    try {
+        const bucket = getStorageBucket();
+        const data = Buffer.from(file instanceof File ? await file.arrayBuffer() : file);
+
+        // The token makes this the same kind of unguessable download link Firebase issues,
+        // which works without opening the Storage rules.
+        const downloadToken = randomUUID();
+        await bucket.file(path).save(data, {
+            resumable: false,
+            metadata: {
+                contentType,
+                metadata: { firebaseStorageDownloadTokens: downloadToken },
+            },
+        });
+
+        return `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(path)}?alt=media&token=${downloadToken}`;
     } catch (e) {
         console.error("Error uploading file: ", e);
         throw new Error("Could not upload file.");

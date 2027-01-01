@@ -2,6 +2,7 @@
 import { connectToDatabase } from '@/lib/mongodb';
 import { toSerializedTimestamp, type SerializedTimestamp } from '@/lib/timestamp';
 import { AIMessageModel, type AIMessageDocument } from '@/models/ai-message';
+import { AIMessageReportModel, type AIMessageReportReason } from '@/models/ai-message-report';
 import { AISessionModel, type AISessionDocument } from '@/models/ai-session';
 
 /**
@@ -103,6 +104,14 @@ export async function getSessionById(sessionId: string, userId: string): Promise
 }
 
 /**
+ * Check that a session exists and belongs to the user
+ */
+export async function isSessionOwner(sessionId: string, userId: string): Promise<boolean> {
+  await connectToDatabase();
+  return (await AISessionModel.exists({ _id: sessionId, userId })) !== null;
+}
+
+/**
  * Create a new message in a session
  */
 export async function createMessage(
@@ -175,6 +184,30 @@ export async function updateMessageSaveStatus(
     console.error("Error updating message save status: ", error);
     throw error;
   }
+}
+
+/**
+ * Report one of the user's AI responses. Keeps a copy of the text for review.
+ * Returns false if the user has no such AI response. Reporting again updates the report.
+ */
+export async function reportMessage(
+  messageId: string,
+  userId: string,
+  reason: AIMessageReportReason
+): Promise<boolean> {
+  await connectToDatabase();
+  const message = await AIMessageModel.findOne({ _id: messageId, userId, role: 'model' }).lean();
+
+  if (!message) {
+    return false;
+  }
+
+  await AIMessageReportModel.updateOne(
+    { messageId, userId },
+    { $set: { reason, content: message.content, status: 'submitted' } },
+    { upsert: true }
+  );
+  return true;
 }
 
 /**

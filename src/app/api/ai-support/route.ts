@@ -4,6 +4,7 @@ import { AISupportError } from '@/ai/gemini-errors';
 import { auth } from '@/lib/auth';
 import { 
   createSession, 
+  isSessionOwner,
   updateSession, 
   createMessage, 
   getMessagesBySession,
@@ -36,6 +37,15 @@ export async function POST(request: Request) {
 
     if (!question || typeof question !== 'string') {
       return NextResponse.json({ error: 'Missing or invalid question in request body' }, { status: 400 });
+    }
+
+    if (sessionId && typeof sessionId !== 'string') {
+      return NextResponse.json({ error: 'Invalid sessionId in request body' }, { status: 400 });
+    }
+
+    // Without this, anyone with a session ID could continue another user's conversation
+    if (sessionId && !(await isSessionOwner(sessionId, userId))) {
+      return NextResponse.json({ error: 'Session not found' }, { status: 404 });
     }
 
     let currentSessionId: string;
