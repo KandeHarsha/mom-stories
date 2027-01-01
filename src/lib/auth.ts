@@ -93,8 +93,6 @@ export const auth = betterAuth({
     }),
     emailOTP({
       async sendVerificationOTP({ email, otp, type }) {
-        console.log(`Sending ${type} OTP to ${email}: ${otp}`);
-        
         if (type === "forget-password") {
           await sendPasswordResetOTP(email, otp, 10);
         } else if (type === "email-verification") {

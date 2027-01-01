@@ -27,8 +27,6 @@ function VerifyContent() {
         const response = await fetch(`/api/auth/verify?vtoken=${vtoken}&vtype=${vtype}`);
         const data = await response.json();
 
-        console.log('Verify response:', { status: response.status, ok: response.ok, data });
-
         if (response.ok) {
           setStatus('success');
           setMessage('Your email has been successfully verified! You can now log in to your account.');
