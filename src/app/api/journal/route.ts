@@ -2,6 +2,7 @@
 import { NextResponse } from 'next/server';
 import { getJournalEntries, addJournalEntry, uploadFileAndGetURL } from '@/services/journal-service';
 import { auth } from "@/lib/auth";
+import { reportError } from '@/lib/report-error';
 
 // Get all entries
 export async function GET(request: Request) {
@@ -18,6 +19,7 @@ export async function GET(request: Request) {
         return new NextResponse(JSON.stringify(entries), { status: 200 });
     } catch (error) {
         console.error('Get Journal Entries Error:', error);
+        reportError(error, { status: 500 });
         const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred';
         return new NextResponse(JSON.stringify({ error: 'Failed to fetch journal entries.', details: errorMessage }), { status: 500 });
     }
@@ -102,6 +104,7 @@ export async function POST(request: Request) {
 
     } catch (error) {
         console.error('Create Journal Entry Error:', error);
+        reportError(error, { status: 500 });
         const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred';
         return new NextResponse(JSON.stringify({ error: 'Failed to save journal entry.', details: errorMessage }), { status: 500 });
     }

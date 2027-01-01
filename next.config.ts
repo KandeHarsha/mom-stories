@@ -1,5 +1,6 @@
 
 import type {NextConfig} from 'next';
+import { withSentryConfig } from '@sentry/nextjs/config';
 
 const nextConfig: NextConfig = {
   /* config options here */
@@ -24,4 +25,13 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default withSentryConfig(nextConfig, {
+  // Uploads source maps when these are set, so that Sentry shows readable stack traces.
+  org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT,
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  sourcemaps: { disable: !process.env.SENTRY_AUTH_TOKEN },
+  // Only errors are reported, so libraries don't need to be instrumented for tracing.
+  buildTimeInstrumentation: false,
+  telemetry: false,
+});

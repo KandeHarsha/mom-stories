@@ -95,6 +95,6 @@ export async function updateVaccinationStatus(userId: string, vaccineId: string,
         await UserVaccinationStatusModel.updateOne({ userId, vaccineId }, update, { upsert: true });
     } catch(e) {
         console.error("Error updating vaccination status:", e);
-        throw new Error("Could not update vaccination status.");
+        throw new Error("Could not update vaccination status.", { cause: e });
     }
 }

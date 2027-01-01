@@ -1,13 +1,14 @@
 import { betterAuth } from "better-auth";
 import { MongoClient } from "mongodb";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
-import { createAuthMiddleware } from "better-auth/api";
+import { createAuthMiddleware, isAPIError } from "better-auth/api";
 import { dash } from "@better-auth/infra";
 import { expo } from "@better-auth/expo";
 import { emailOTP, admin } from "better-auth/plugins";
 import { sendPasswordResetOTP, sendVerificationOTP, sendDeleteAccountEmail } from "@/services/email-service";
 import { purgeUserData } from "@/services/account-deletion-service";
 import { DATABASE_NAME } from "@/lib/mongodb";
+import { reportError } from "@/lib/report-error";
 
 const client = new MongoClient(process.env.MONGODB_CLUSTER_URL as string);
 const db = client.db(DATABASE_NAME);
@@ -25,6 +26,15 @@ export const auth = betterAuth({
   database: mongodbAdapter(db, {
     client
   }),
+  onAPIError: {
+    // Replaces Better Auth's own logging, so server errors are logged here too.
+    onError: (error) => {
+      const status = isAPIError(error) ? error.statusCode : 500;
+      if (status < 500) return; // Expected, such as a wrong password or an expired code
+      console.error("Auth API Error:", error);
+      reportError(error, { status });
+    },
+  },
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: false,

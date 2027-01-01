@@ -58,7 +58,7 @@ export async function createSession(userId: string, title: string): Promise<stri
     return created._id;
   } catch (error) {
     console.error("Error creating AI session: ", error);
-    throw new Error('Could not create AI session.');
+    throw new Error('Could not create AI session.', { cause: error });
   }
 }
 
@@ -75,7 +75,7 @@ export async function updateSession(sessionId: string): Promise<void> {
     }
   } catch (error) {
     console.error("Error updating session: ", error);
-    throw new Error('Could not update session.');
+    throw new Error('Could not update session.', { cause: error });
   }
 }
 
@@ -133,7 +133,7 @@ export async function createMessage(
     return created._id;
   } catch (error) {
     console.error("Error creating message: ", error);
-    throw new Error('Could not create message.');
+    throw new Error('Could not create message.', { cause: error });
   }
 }
 
@@ -147,7 +147,7 @@ export async function getSessions(userId: string): Promise<AISession[]> {
     return sessions.map(toSession);
   } catch (error) {
     console.error("Error fetching sessions: ", error);
-    throw new Error('Could not fetch sessions.');
+    throw new Error('Could not fetch sessions.', { cause: error });
   }
 }
 
@@ -161,7 +161,7 @@ export async function getMessagesBySession(sessionId: string): Promise<AIMessage
     return messages.map(toMessage);
   } catch (error) {
     console.error("Error fetching messages: ", error);
-    throw new Error('Could not fetch messages.');
+    throw new Error('Could not fetch messages.', { cause: error });
   }
 }
 
@@ -220,6 +220,6 @@ export async function getSavedMessages(userId: string): Promise<AIMessage[]> {
     return messages.map(toMessage);
   } catch (error) {
     console.error("Error fetching saved messages: ", error);
-    throw new Error('Could not fetch saved messages.');
+    throw new Error('Could not fetch saved messages.', { cause: error });
   }
 }

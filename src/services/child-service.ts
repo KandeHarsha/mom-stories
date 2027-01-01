@@ -1,6 +1,7 @@
 // src/services/child-service.ts
 import { connectToDatabase } from '@/lib/mongodb';
 import { ChildModel } from '@/models/child';
+import { reportError } from '@/lib/report-error';
 
 export interface ChildProfile {
     id: string;
@@ -43,7 +44,7 @@ export async function createChildProfile(input: CreateChildProfileInput): Promis
         return created._id;
     } catch (e) {
         console.error("Error creating child profile: ", e);
-        throw new Error('Could not create child profile.');
+        throw new Error('Could not create child profile.', { cause: e });
     }
 }
 
@@ -71,7 +72,7 @@ export async function getChildProfile(childId: string): Promise<ChildProfile | n
         };
     } catch (e) {
         console.error("Error getting child profile: ", e);
-        throw new Error('Could not fetch child profile.');
+        throw new Error('Could not fetch child profile.', { cause: e });
     }
 }
 
@@ -99,7 +100,7 @@ export async function addMeasurement(childId: string, measurement: { weight?: nu
         }
     } catch (e) {
         console.error("Error adding measurement: ", e);
-        throw new Error('Could not add measurement.');
+        throw new Error('Could not add measurement.', { cause: e });
     }
 }
 
@@ -115,6 +116,7 @@ export async function getChildrenProfiles(childrenIds: string[]): Promise<ChildP
             }
         } catch (error) {
             console.error(`Error fetching child profile ${childId}:`, error);
+            reportError(error, { operation: 'fetch child profile' });
         }
     }
     

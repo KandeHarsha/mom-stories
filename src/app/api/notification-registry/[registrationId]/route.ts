@@ -2,6 +2,7 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { updateNotificationRegistration, VALID_STATUSES } from '@/services/notification-registry-service';
+import { reportError } from '@/lib/report-error';
 
 // PATCH: Update a notification registration by ID
 export async function PATCH(
@@ -91,6 +92,7 @@ export async function PATCH(
             return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
         }
 
+        reportError(error, { status: 500 });
         return NextResponse.json(
             { error: 'Failed to update notification registration.', details: errorMessage },
             { status: 500 }

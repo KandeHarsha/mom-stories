@@ -14,6 +14,7 @@ import {
     setStepGoal,
     upsertFitnessData,
 } from '@/services/fitness-service';
+import { reportError } from '@/lib/report-error';
 
 const DEFAULT_DAYS = 7;
 const MAX_DAYS = 31;
@@ -56,6 +57,7 @@ export async function GET(request: Request) {
         return NextResponse.json({ data, stepGoal }, { status: 200 });
     } catch (error) {
         console.error('Get Fitness History Error:', error);
+        reportError(error, { status: 500 });
         const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred';
         return NextResponse.json({ error: 'Failed to fetch fitness history.', details: errorMessage }, { status: 500 });
     }
@@ -91,6 +93,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: true }, { status: 201 });
     } catch (error) {
         console.error('Sync Fitness Data Error:', error);
+        reportError(error, { status: 500 });
         const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred';
         return NextResponse.json({ error: 'Failed to sync fitness data.', details: errorMessage }, { status: 500 });
     }
@@ -127,6 +130,7 @@ export async function PUT(request: Request) {
         return NextResponse.json({ success: true, stepGoal }, { status: 200 });
     } catch (error) {
         console.error('Update Step Goal Error:', error);
+        reportError(error, { status: 500 });
         const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred';
         return NextResponse.json({ error: 'Failed to update step goal.', details: errorMessage }, { status: 500 });
     }

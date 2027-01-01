@@ -1,6 +1,7 @@
 import { connectToDatabase } from '@/lib/mongodb';
 import { UserModel } from '@/models/user';
 import { NextRequest } from 'next/server';
+import { reportError } from '@/lib/report-error';
 
 /**
  * This is a one-time setup route to set the first admin.
@@ -44,6 +45,7 @@ export async function POST(request: NextRequest) {
     
   } catch (error) {
     console.error('Error setting admin:', error);
+    reportError(error, { status: 500 });
     return Response.json(
       { error: 'Failed to set admin role' },
       { status: 500 }

@@ -24,7 +24,7 @@ export async function addJournalEntry(entry: Omit<JournalEntry, 'id' | 'createdA
         return created._id;
     } catch (e) {
         console.error("Error adding document: ", e);
-        throw new Error('Could not save journal entry.');
+        throw new Error('Could not save journal entry.', { cause: e });
     }
 }
 
@@ -38,7 +38,7 @@ export async function updateJournalEntry(entryId: string, userId: string, data: 
         }
     } catch (e) {
         console.error("Error updating document: ", e);
-        throw new Error('Could not update journal entry.');
+        throw new Error('Could not update journal entry.', { cause: e });
     }
 }
 
@@ -52,7 +52,7 @@ export async function deleteJournalEntry(entryId: string, userId: string): Promi
         }
     } catch (e) {
         console.error("Error deleting document: ", e);
-        throw new Error('Could not delete journal entry.');
+        throw new Error('Could not delete journal entry.', { cause: e });
     }
 }
 
@@ -94,7 +94,7 @@ export async function uploadFileAndGetURL(file: File | ArrayBuffer, userId: stri
         return `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(path)}?alt=media&token=${downloadToken}`;
     } catch (e) {
         console.error("Error uploading file: ", e);
-        throw new Error("Could not upload file.");
+        throw new Error("Could not upload file.", { cause: e });
     }
 }
 
@@ -116,6 +116,6 @@ export async function getJournalEntries(userId: string): Promise<JournalEntry[]>
         });
     } catch (e) {
         console.error("Error getting documents: ", e);
-        throw new Error('Could not fetch journal entries.');
+        throw new Error('Could not fetch journal entries.', { cause: e });
     }
 }

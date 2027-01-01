@@ -4,6 +4,7 @@ import { getVerificationTemplate } from '../htmlTemplates/verification';
 import { getPasswordResetOtpTemplate } from '../htmlTemplates/password-reset-otp';
 import { getVerificationOtpTemplate } from '../htmlTemplates/verification-otp';
 import { getDeleteAccountTemplate } from '../htmlTemplates/delete-account';
+import { reportError } from '@/lib/report-error';
 
 // Create reusable transporter
 const transporter = nodemailer.createTransport({
@@ -44,6 +45,8 @@ export async function sendEmail({ to, subject, html, text }: SendEmailOptions) {
     return { success: true, messageId: info.messageId };
   } catch (error) {
     console.error('Error sending email:', error);
+    // Better Auth can send emails in the background, where no route would report this.
+    reportError(error, { operation: 'send email' });
     throw error;
   }
 }

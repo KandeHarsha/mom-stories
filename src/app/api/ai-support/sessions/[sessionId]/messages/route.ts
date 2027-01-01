@@ -2,6 +2,7 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { getSessionById, getMessagesBySession } from '@/services/ai-support-service';
+import { reportError } from '@/lib/report-error';
 
 // Get all messages for a specific session
 export async function GET(request: Request, { params }: { params: { sessionId: string } }) {
@@ -51,6 +52,7 @@ export async function GET(request: Request, { params }: { params: { sessionId: s
       );
     }
     
+    reportError(error, { status: 500 });
     return NextResponse.json(
       { error: 'Failed to fetch messages.', details: errorMessage }, 
       { status: 500 }

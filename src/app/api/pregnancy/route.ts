@@ -7,6 +7,7 @@ import {
     type CalculationMethod,
     type PregnancyType,
 } from '@/services/pregnancy-service';
+import { reportError } from '@/lib/report-error';
 
 export async function POST(request: Request) {
     try {
@@ -93,6 +94,7 @@ export async function POST(request: Request) {
         );
     } catch (error) {
         console.error('Create Pregnancy Error:', error);
+        reportError(error, { status: 500 });
         const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred';
         return NextResponse.json(
             { error: 'Failed to create pregnancy record.', details: errorMessage },

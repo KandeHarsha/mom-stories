@@ -29,7 +29,7 @@ export async function createCustomerSupportTicket(
         return created._id;
     } catch (e) {
         console.error("Error adding customer support ticket: ", e);
-        throw new Error('Could not save customer support ticket.');
+        throw new Error('Could not save customer support ticket.', { cause: e });
     }
 }
 
@@ -45,7 +45,7 @@ export async function getCustomerSupportTickets(userId: string): Promise<Custome
         }));
     } catch (e) {
         console.error("Error getting customer support tickets: ", e);
-        throw new Error('Could not retrieve customer support tickets.');
+        throw new Error('Could not retrieve customer support tickets.', { cause: e });
     }
 }
 
@@ -62,6 +62,6 @@ export async function updateCustomerSupportTicketStatus(
         }
     } catch (e) {
         console.error("Error updating customer support ticket status: ", e);
-        throw new Error('Could not update customer support ticket status.');
+        throw new Error('Could not update customer support ticket status.', { cause: e });
     }
 }

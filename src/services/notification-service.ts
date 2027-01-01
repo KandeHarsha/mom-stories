@@ -40,7 +40,8 @@ export async function sendPushNotification(
   } catch (error) {
     console.error('Error sending push notification:', error);
     throw new Error(
-      error instanceof Error ? error.message : 'Failed to send push notification'
+      error instanceof Error ? error.message : 'Failed to send push notification',
+      { cause: error }
     );
   }
 }
@@ -69,6 +70,6 @@ export async function savePushToken(data: PushTokenData): Promise<void> {
         );
     } catch (e) {
         console.error("Error saving push token: ", e);
-        throw new Error('Could not save push token.');
+        throw new Error('Could not save push token.', { cause: e });
     }
 }

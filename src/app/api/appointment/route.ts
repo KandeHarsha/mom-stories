@@ -2,6 +2,7 @@
 import { NextResponse } from 'next/server';
 import { getAppointments, addAppointment, type AppointmentType } from '@/services/appointment-service';
 import { auth } from "@/lib/auth";
+import { reportError } from '@/lib/report-error';
 
 // Get all appointments
 export async function GET(request: Request) {
@@ -18,6 +19,7 @@ export async function GET(request: Request) {
         return new NextResponse(JSON.stringify(appointments), { status: 200 });
     } catch (error) {
         console.error('Get Appointments Error:', error);
+        reportError(error, { status: 500 });
         const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred';
         return new NextResponse(JSON.stringify({ error: 'Failed to fetch appointments.', details: errorMessage }), { status: 500 });
     }
@@ -86,6 +88,7 @@ export async function POST(request: Request) {
 
     } catch (error) {
         console.error('Create Appointment Error:', error);
+        reportError(error, { status: 500 });
         const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred';
         return new NextResponse(JSON.stringify({ error: 'Failed to save appointment.', details: errorMessage }), { status: 500 });
     }

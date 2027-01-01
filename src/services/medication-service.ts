@@ -58,7 +58,7 @@ export async function addMedication(medication: Omit<Medication, 'id' | 'created
         return created._id;
     } catch (e) {
         console.error("Error adding medication: ", e);
-        throw new Error('Could not save medication.');
+        throw new Error('Could not save medication.', { cause: e });
     }
 }
 
@@ -69,7 +69,7 @@ export async function getMedications(userId: string): Promise<Medication[]> {
         return docs.map(toMedication);
     } catch (e) {
         console.error("Error getting medications: ", e);
-        throw new Error('Could not retrieve medications.');
+        throw new Error('Could not retrieve medications.', { cause: e });
     }
 }
 
@@ -121,6 +121,6 @@ export async function deleteMedication(medicationId: string, userId: string): Pr
         }
     } catch (e) {
         console.error("Error deleting medication: ", e);
-        throw new Error('Could not delete medication.');
+        throw new Error('Could not delete medication.', { cause: e });
     }
 }

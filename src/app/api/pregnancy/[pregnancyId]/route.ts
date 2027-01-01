@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { getPregnancy, updatePregnancy, type PregnancyStatus } from '@/services/pregnancy-service';
+import { reportError } from '@/lib/report-error';
 
 interface RouteParams {
     params: Promise<{ pregnancyId: string }>;
@@ -28,6 +29,7 @@ export async function GET(request: Request, { params }: RouteParams) {
         return NextResponse.json({ pregnancy });
     } catch (error) {
         console.error('Get Pregnancy Error:', error);
+        reportError(error, { status: 500 });
         const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred';
         return NextResponse.json(
             { error: 'Failed to fetch pregnancy record.', details: errorMessage },
@@ -103,6 +105,7 @@ export async function PATCH(request: Request, { params }: RouteParams) {
         return NextResponse.json({ success: true, pregnancy: updated });
     } catch (error) {
         console.error('Update Pregnancy Error:', error);
+        reportError(error, { status: 500 });
         const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred';
         return NextResponse.json(
             { error: 'Failed to update pregnancy record.', details: errorMessage },

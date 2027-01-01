@@ -10,6 +10,7 @@ import {
   getMessagesBySession,
   AIMessage 
 } from '@/services/ai-support-service';
+import { reportError } from '@/lib/report-error';
 
 export async function POST(request: Request) {
   try {
@@ -137,6 +138,7 @@ export async function POST(request: Request) {
     }
 
     console.error('Error in AI support API route:', error);
+    reportError(error, { status: 500 });
     return NextResponse.json({ error: 'An internal error occurred' }, { status: 500 });
   }
 }

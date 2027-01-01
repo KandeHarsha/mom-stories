@@ -2,6 +2,7 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { getMedicationById, updateMedication, deleteMedication, isValidMedicationType, VALID_MEDICATION_TYPES, isValidFrequency, VALID_FREQUENCIES } from '@/services/medication-service';
+import { reportError } from '@/lib/report-error';
 
 // GET: Retrieve a single medication by ID
 export async function GET(
@@ -39,6 +40,7 @@ export async function GET(
             return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
         }
         
+        reportError(error, { status: 500 });
         return NextResponse.json({ 
             error: 'Failed to retrieve medication.', 
             details: errorMessage 
@@ -136,6 +138,7 @@ export async function PUT(
             return NextResponse.json({ error: 'Medication not found or unauthorized.' }, { status: 404 });
         }
         
+        reportError(error, { status: 500 });
         return NextResponse.json({ 
             error: 'Failed to update medication.', 
             details: errorMessage 
@@ -175,6 +178,7 @@ export async function DELETE(
             return NextResponse.json({ error: 'Medication not found or unauthorized.' }, { status: 404 });
         }
         
+        reportError(error, { status: 500 });
         return NextResponse.json({ 
             error: 'Failed to delete medication.', 
             details: errorMessage 

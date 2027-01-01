@@ -2,6 +2,7 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { addMedication, getMedications, isValidMedicationType, VALID_MEDICATION_TYPES, isValidFrequency, VALID_FREQUENCIES } from '@/services/medication-service';
+import { reportError } from '@/lib/report-error';
 
 // GET: List all medications for the authenticated user
 export async function GET(request: Request) {
@@ -20,6 +21,7 @@ export async function GET(request: Request) {
         return NextResponse.json(medications, { status: 200 });
     } catch (error) {
         console.error('Get Medications Error:', error);
+        reportError(error, { status: 500 });
         const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred';
         return NextResponse.json({ 
             error: 'Failed to retrieve medications.', 
@@ -106,6 +108,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: true, id }, { status: 201 });
     } catch (error) {
         console.error('Create Medication Error:', error);
+        reportError(error, { status: 500 });
         const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred';
         return NextResponse.json({ 
             error: 'Failed to create medication.', 
