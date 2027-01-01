@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { auth } from '@/lib/auth';
 import { AI_MESSAGE_REPORT_REASONS } from '@/models/ai-message-report';
 import { reportMessage } from '@/services/ai-support-service';
+import { reportError } from '@/lib/report-error';
 
 const reportSchema = z.object({ reason: z.enum(AI_MESSAGE_REPORT_REASONS) });
 
@@ -32,6 +33,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ mes
     return NextResponse.json({ success: true }, { status: 201 });
   } catch (error) {
     console.error('Report AI Message Error:', error);
+    reportError(error, { status: 500 });
     return NextResponse.json({ error: 'Failed to report message.' }, { status: 500 });
   }
 }

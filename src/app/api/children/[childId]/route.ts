@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { getChildProfile } from '@/services/child-service';
+import { reportError } from '@/lib/report-error';
 
 // Get child profile by childId
 export async function GET(request: Request, { params }: { params: { childId: string } }) {
@@ -38,6 +39,7 @@ export async function GET(request: Request, { params }: { params: { childId: str
         return new NextResponse(JSON.stringify({ success: true, profile: childProfile }), { status: 200 });
     } catch (error) {
         console.error('Get Child Profile Error:', error);
+        reportError(error, { status: 500 });
         const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred';
         return new NextResponse(JSON.stringify({ error: 'Failed to fetch child profile.', details: errorMessage }), { status: 500 });
     }

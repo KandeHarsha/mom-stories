@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { addMeasurement } from '@/services/child-service';
 import { auth } from '@/lib/auth';
 import { getChildProfile } from '@/services/child-service';
+import { reportError } from '@/lib/report-error';
 
 // Add a new measurement
 export async function POST(request: Request, { params }: { params: { childId: string } }) {
@@ -53,6 +54,7 @@ export async function POST(request: Request, { params }: { params: { childId: st
 
     } catch (error) {
         console.error('Add Measurement Error:', error);
+        reportError(error, { status: 500 });
         const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred';
         return new NextResponse(JSON.stringify({ error: 'Failed to add measurement.', details: errorMessage }), { status: 500 });
     }

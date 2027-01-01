@@ -42,7 +42,7 @@ export async function addNotificationRegistration(
         return created._id;
     } catch (e) {
         console.error('Error adding notification registration:', e);
-        throw new Error('Could not save notification registration.');
+        throw new Error('Could not save notification registration.', { cause: e });
     }
 }
 
@@ -58,7 +58,7 @@ export async function getNotificationRegistrations(userId: string): Promise<Noti
         }));
     } catch (e) {
         console.error('Error getting notification registrations:', e);
-        throw new Error('Could not retrieve notification registrations.');
+        throw new Error('Could not retrieve notification registrations.', { cause: e });
     }
 }
 
@@ -83,6 +83,6 @@ export async function updateNotificationRegistration(
     } catch (e) {
         console.error('Error updating notification registration:', e);
         if (e instanceof Error) throw e;
-        throw new Error('Could not update notification registration.');
+        throw new Error('Could not update notification registration.', { cause: e });
     }
 }

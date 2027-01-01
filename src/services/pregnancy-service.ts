@@ -62,7 +62,7 @@ export async function createPregnancy(input: CreatePregnancyInput): Promise<stri
         return created._id;
     } catch (e) {
         console.error('Error creating pregnancy:', e);
-        throw new Error('Could not create pregnancy record.');
+        throw new Error('Could not create pregnancy record.', { cause: e });
     }
 }
 
@@ -75,7 +75,7 @@ export async function getPregnancy(pregnancyId: string): Promise<PregnancyRecord
         return doc ? toPregnancyRecord(doc) : null;
     } catch (e) {
         console.error('Error fetching pregnancy:', e);
-        throw new Error('Could not fetch pregnancy record.');
+        throw new Error('Could not fetch pregnancy record.', { cause: e });
     }
 }
 
@@ -86,7 +86,7 @@ export async function getActivePregnancyByUserId(userId: string): Promise<Pregna
         return doc ? toPregnancyRecord(doc) : null;
     } catch (e) {
         console.error('Error querying active pregnancy:', e);
-        throw new Error('Could not query active pregnancy.');
+        throw new Error('Could not query active pregnancy.', { cause: e });
     }
 }
 
@@ -104,6 +104,6 @@ export async function updatePregnancy(pregnancyId: string, input: UpdatePregnanc
         return toPregnancyRecord(updated);
     } catch (e) {
         console.error('Error updating pregnancy:', e);
-        throw new Error('Could not update pregnancy record.');
+        throw new Error('Could not update pregnancy record.', { cause: e });
     }
 }

@@ -16,6 +16,7 @@ import { PregnancyModel } from '@/models/pregnancy';
 import { PushTokenModel } from '@/models/push-token';
 import { UserProfileModel } from '@/models/user-profile';
 import { UserVaccinationStatusModel } from '@/models/user-vaccination-status';
+import { reportError } from '@/lib/report-error';
 
 // Every collection that holds user data, with the field that stores the owner's user ID.
 const USER_KEYED_MODELS: { model: Model<any>; field: string }[] = [
@@ -56,6 +57,7 @@ export async function purgeUserData(userId: string): Promise<void> {
             await model.deleteMany({ [field]: userId });
         } catch (e) {
             console.error(`Error purging '${model.collection.name}' for user ${userId}:`, e);
+            reportError(e, { operation: `purge ${model.collection.name}` });
         }
     }
 
@@ -64,6 +66,7 @@ export async function purgeUserData(userId: string): Promise<void> {
             await deleteStorageFolder(`${folder}/${userId}`);
         } catch (e) {
             console.error(`Error purging storage folder '${folder}/${userId}':`, e);
+            reportError(e, { operation: `purge ${folder} files` });
         }
     }
 }

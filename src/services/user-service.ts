@@ -26,7 +26,7 @@ export async function createUserProfile(userId: string, data: Partial<UserProfil
         await UserProfileModel.updateOne({ _id: userId }, { $set: data }, { upsert: true });
     } catch (e) {
         console.error("Error creating user profile: ", e);
-        throw new Error('Could not create user profile.');
+        throw new Error('Could not create user profile.', { cause: e });
     }
 }
 
@@ -59,7 +59,7 @@ export async function getUserProfile(userId: string): Promise<UserProfile | null
         }
     } catch (e) {
         console.error("Error getting user profile: ", e);
-        throw new Error('Could not fetch user profile.');
+        throw new Error('Could not fetch user profile.', { cause: e });
     }
 }
 
@@ -69,6 +69,6 @@ export async function updateUserProfile(userId: string, data: Partial<Omit<UserP
         await UserProfileModel.updateOne({ _id: userId }, { $set: data }, { upsert: true });
     } catch (e) {
         console.error("Error updating user profile: ", e);
-        throw new Error('Could not update user profile.');
+        throw new Error('Could not update user profile.', { cause: e });
     }
 }

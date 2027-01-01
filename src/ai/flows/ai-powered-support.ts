@@ -10,6 +10,7 @@ import type * as GenAITypes from "@google/genai";
 import { getAppointments } from '@/services/appointment-service';
 import { getMedications } from '@/services/medication-service';
 import { toAISupportError, withGeminiRetry, withModelFallback } from '@/ai/gemini-errors';
+import { reportError } from '@/lib/report-error';
 
 // Initialize the Gemini Client
 const apiKey = process.env.GEMINI_API_KEY;
@@ -366,6 +367,7 @@ Use this when discussing appointments, schedules, or time-sensitive information.
   } catch (error) {
     const supportError = toAISupportError(error);
     console.error(`AI Support Error [${supportError.code}]:`, error);
+    reportError(error, { status: supportError.httpStatus, code: supportError.code });
     throw supportError;
   }
 }

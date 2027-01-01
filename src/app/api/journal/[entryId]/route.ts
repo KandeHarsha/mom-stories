@@ -2,6 +2,7 @@
 import { NextResponse } from 'next/server';
 import { updateJournalEntry, deleteJournalEntry } from '@/services/journal-service';
 import { auth } from '@/lib/auth';
+import { reportError } from '@/lib/report-error';
 
 // Update an entry
 export async function PUT(request: Request, { params }: { params: { entryId: string } }) {
@@ -51,6 +52,7 @@ export async function PUT(request: Request, { params }: { params: { entryId: str
 
     } catch (error) {
         console.error('Update Journal Entry Error:', error);
+        reportError(error, { status: 500 });
         const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred';
         return new NextResponse(JSON.stringify({ error: 'Failed to update journal entry.', details: errorMessage }), { status: 500 });
     }
@@ -82,6 +84,7 @@ export async function DELETE(request: Request, { params }: { params: { entryId: 
         return new NextResponse(JSON.stringify({ success: true }), { status: 200 });
     } catch (error) {
         console.error('Delete Journal Entry Error:', error);
+        reportError(error, { status: 500 });
         const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred';
         return new NextResponse(JSON.stringify({ error: 'Failed to delete journal entry.', details: errorMessage }), { status: 500 });
     }

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createChildProfile } from '@/services/child-service';
 import { auth } from '@/lib/auth';
+import { reportError } from '@/lib/report-error';
 
 // Create a new child profile
 export async function POST(request: Request) {
@@ -65,6 +66,7 @@ export async function POST(request: Request) {
 
     } catch (error) {
         console.error('Create Child Profile Error:', error);
+        reportError(error, { status: 500 });
         const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred';
         return NextResponse.json({ 
             error: 'Failed to create child profile.', 

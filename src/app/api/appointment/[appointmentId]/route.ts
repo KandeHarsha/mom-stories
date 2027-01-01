@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { updateAppointment, addAppointment, getAppointmentById, type AppointmentType } from '@/services/appointment-service';
 import { uploadFileAndGetURL } from '@/services/journal-service';
 import { auth } from '@/lib/auth';
+import { reportError } from '@/lib/report-error';
 
 // Update an appointment with notes, medications, documents, and other fields
 export async function PUT(request: Request, { params }: { params: { appointmentId: string } }) {
@@ -203,6 +204,7 @@ export async function PUT(request: Request, { params }: { params: { appointmentI
                 }
             } catch (followUpError) {
                 console.error('Error creating follow-up appointment:', followUpError);
+                reportError(followUpError, { operation: 'create follow-up appointment' });
                 // Continue even if follow-up creation fails
             }
         }
@@ -211,6 +213,7 @@ export async function PUT(request: Request, { params }: { params: { appointmentI
 
     } catch (error) {
         console.error('Update Appointment Error:', error);
+        reportError(error, { status: 500 });
         const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred';
         return new NextResponse(JSON.stringify({ error: 'Failed to update appointment.', details: errorMessage }), { status: 500 });
     }

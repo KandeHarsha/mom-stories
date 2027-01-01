@@ -38,7 +38,7 @@ export async function addAppointment(appointment: Omit<Appointment, 'id' | 'crea
         return created._id;
     } catch (e) {
         console.error("Error adding appointment: ", e);
-        throw new Error('Could not save appointment.');
+        throw new Error('Could not save appointment.', { cause: e });
     }
 }
 
@@ -52,7 +52,7 @@ export async function updateAppointment(appointmentId: string, userId: string, d
         }
     } catch (e) {
         console.error("Error updating appointment: ", e);
-        throw new Error('Could not update appointment.');
+        throw new Error('Could not update appointment.', { cause: e });
     }
 }
 
@@ -69,6 +69,6 @@ export async function getAppointments(userId: string): Promise<Appointment[]> {
         return docs.map(toAppointment);
     } catch (e) {
         console.error("Error getting appointments: ", e);
-        throw new Error('Could not fetch appointments.');
+        throw new Error('Could not fetch appointments.', { cause: e });
     }
 }

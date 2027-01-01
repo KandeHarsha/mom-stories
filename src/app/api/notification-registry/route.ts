@@ -7,6 +7,7 @@ import {
     VALID_SOURCE_TYPES,
     VALID_STATUSES,
 } from '@/services/notification-registry-service';
+import { reportError } from '@/lib/report-error';
 
 // GET: List all notification registrations for the authenticated user
 export async function GET(request: Request) {
@@ -24,6 +25,7 @@ export async function GET(request: Request) {
         return NextResponse.json(registrations, { status: 200 });
     } catch (error) {
         console.error('Get Notification Registrations Error:', error);
+        reportError(error, { status: 500 });
         const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred';
         return NextResponse.json(
             { error: 'Failed to retrieve notification registrations.', details: errorMessage },
@@ -107,6 +109,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: true, id }, { status: 201 });
     } catch (error) {
         console.error('Create Notification Registration Error:', error);
+        reportError(error, { status: 500 });
         const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred';
         return NextResponse.json(
             { error: 'Failed to create notification registration.', details: errorMessage },

@@ -2,6 +2,7 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { getPushTokensWithUserData } from '@/services/push-token-service';
+import { reportError } from '@/lib/report-error';
 
 export async function GET(request: Request) {
   try {
@@ -36,6 +37,7 @@ export async function GET(request: Request) {
 
   } catch (error) {
     console.error('Admin Push Tokens API Error:', error);
+    reportError(error, { status: 500 });
     const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred';
     return NextResponse.json(
       { error: 'Failed to fetch push tokens', details: errorMessage },

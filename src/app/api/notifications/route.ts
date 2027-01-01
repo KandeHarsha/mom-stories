@@ -2,6 +2,7 @@
 import { NextResponse } from 'next/server';
 import { sendPushNotification } from '@/services/notification-service';
 import { auth } from '@/lib/auth';
+import { reportError } from '@/lib/report-error';
 
 interface NotificationRequest {
   to: string | string[];
@@ -64,6 +65,7 @@ export async function POST(request: Request) {
 
   } catch (error) {
     console.error('Notification API Error:', error);
+    reportError(error, { status: 500 });
     const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred';
     return NextResponse.json(
       { error: 'Failed to send notification', details: errorMessage },

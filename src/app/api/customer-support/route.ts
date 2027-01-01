@@ -2,6 +2,7 @@
 import { NextResponse } from 'next/server';
 import { createCustomerSupportTicket, getCustomerSupportTickets } from '@/services/customer-support-service';
 import { auth } from "@/lib/auth";
+import { reportError } from '@/lib/report-error';
 
 // Get all customer support tickets for the authenticated user
 export async function GET(request: Request) {
@@ -23,6 +24,7 @@ export async function GET(request: Request) {
         );
     } catch (error) {
         console.error('Get Customer Support Tickets Error:', error);
+        reportError(error, { status: 500 });
         const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred';
         return new NextResponse(
             JSON.stringify({ 
@@ -122,6 +124,7 @@ export async function POST(request: Request) {
 
     } catch (error) {
         console.error('Create Customer Support Ticket Error:', error);
+        reportError(error, { status: 500 });
         const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred';
         return new NextResponse(
             JSON.stringify({ 
